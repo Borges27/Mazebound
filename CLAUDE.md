@@ -1,0 +1,770 @@
+# MAZEBOUND — Game Design Document
+
+## 1. Game Overview
+
+**MAZEBOUND** is a multiplayer Roblox survival and social roleplay game inspired by the first Maze Runner movie.
+
+Players live together in a settlement known as **The Glade**, surrounded by a mysterious maze filled with dangerous creatures called Grievers.
+
+Every player receives a randomly assigned profession and contributes to the survival of the community. Players must cooperate, explore the maze, gather resources, discover its secrets and eventually escape.
+
+The game combines:
+- Multiplayer survival.
+- Social interaction and roleplay.
+- Profession-based gameplay.
+- Leadership and decision-making.
+- Exploration and combat.
+- Resource management.
+- Cooperative objectives.
+- A structured story that unfolds during each session.
+
+The main objective is to survive the Glade, discover how to escape the maze and make it through the final escape.
+
+### Core Design Principles
+
+1. Every profession must have a meaningful purpose.
+2. Players should depend on each other.
+3. Leadership decisions must have real consequences.
+4. Death and infection should be meaningful.
+5. The story should progress during every session.
+6. Players should be able to complete a full session in approximately 30 minutes.
+7. The game should encourage teamwork rather than individual progression alone.
+
+---
+
+## 2. Session Structure
+
+A standard session should accommodate approximately **20 players**.
+
+The target session duration is approximately **30 minutes**.
+
+Each session follows a structured sequence of events.
+
+| Phase | Duration | Description |
+|---|---:|---|
+| The Arrival | 2 min | Players arrive and receive professions. |
+| The Glade | 6 min | Players organize the settlement and complete tasks. |
+| The Maze | 8 min | Runners explore the maze and search for clues. |
+| The Alpha | 4 min | Players confront the Alpha Griever and obtain the Maze Key. |
+| The Breach | 4 min | The Glade is invaded by Grievers. |
+| The Last Night | 2 min | Survivors prepare for the final escape. |
+| The Escape | 4 min | Players attempt to escape together. |
+| **Total** | **30 min** | |
+
+These durations are initial targets, not strict limits. Some activities can happen simultaneously, and the session may take longer if players encounter difficulties.
+
+---
+
+## 3. Player Distribution
+
+The intended maximum lobby size is 20 players.
+
+Initial proposed distribution:
+
+| Position / Profession | Players |
+|---|---:|
+| Leader | 1 |
+| Second-in-Command | 1 |
+| Keepers | 3 |
+| Runners | 5 |
+| Builders | 2 |
+| Farmers | 3 |
+| Medics | 2 |
+| Cooks | 2 |
+| Maintainers | 2 |
+| **Total** | **20** |
+
+The number of players assigned to each profession should be configurable.
+
+### Random Profession Assignment
+
+Professions are assigned randomly when the session begins.
+
+Each profession has a fixed number of available slots. Players are distributed according to those quotas.
+
+The assignment system should consider:
+- Available profession slots.
+- Players who have purchased Runner priority.
+- Player reputation.
+- Random selection.
+
+### Runner Priority
+
+Being a Runner is expected to be one of the most desirable professions.
+
+A possible monetization system allows players to spend Robux before the session starts to receive priority when Runner positions are assigned.
+
+If there are more priority buyers than available Runner positions, the positions should be randomly distributed among those buyers.
+
+Purchasing priority should not guarantee a Runner position when there are insufficient slots.
+
+This system must not allow players to purchase Runner priority after the session has started.
+
+### Reputation System
+
+Players can earn reputation through positive contributions to the community.
+
+Possible reputation sources:
+- Completing profession tasks.
+- Helping other players.
+- Surviving maze expeditions.
+- Discovering new areas.
+- Saving injured players.
+- Participating in important objectives.
+
+Reputation can increase a player's probability of becoming a Runner in future sessions.
+
+Illustrative reputation thresholds:
+
+| Reputation | Effect |
+|---|---|
+| 0 | Normal selection probability |
+| 100 | Increased Runner probability |
+| 250 | Significantly increased probability |
+| 500 | High selection priority |
+
+These thresholds and probability values are not finalized.
+
+Reputation must be earned through gameplay and should not be directly purchasable.
+
+The system should prevent players from repeatedly being assigned undesirable professions without a reasonable opportunity to become Runners.
+
+---
+
+## 4. Professions
+
+There are six main professions.
+
+Leadership positions are separate from regular professions.
+
+### 4.1 Runner
+
+Runners are responsible for exploring the maze.
+
+They are the only profession specifically dedicated to discovering the maze's secrets and finding a way out.
+
+Responsibilities:
+- Enter the maze before its gates close.
+- Explore corridors and discover new areas.
+- Map maze sections.
+- Search for clues and shortcuts.
+- Recover useful objects and resources.
+- Investigate unusual locations.
+- Return to the Glade before nightfall.
+- Participate in special expeditions.
+- Fight and survive encounters with Grievers.
+
+Potential gameplay mechanics:
+- Individual and shared maps.
+- Stamina management.
+- Maze exploration progression.
+- Griever encounters.
+- Special expedition objectives.
+- Discoverable shortcuts and secrets.
+
+Runners are particularly important during the main story progression.
+
+### 4.2 Builder
+
+Builders maintain and expand the Glade's infrastructure.
+
+Responsibilities:
+- Construct buildings.
+- Repair damaged structures.
+- Build barricades and defensive structures.
+- Improve existing facilities.
+- Construct beds and accommodation.
+- Build tools and equipment.
+- Repair walls and gates.
+- Prepare defensive structures before the Griever invasion.
+
+Possible resources:
+- Wood.
+- Stone.
+- Metal.
+- Fabric.
+- Other construction materials.
+
+Some important construction projects may require authorization from the Leader.
+
+### 4.3 Farmer
+
+Farmers are responsible for food production and animal care.
+
+Responsibilities:
+- Plant crops.
+- Water plants.
+- Harvest food.
+- Manage farmland.
+- Care for animals.
+- Collect animal products.
+- Maintain food supplies.
+- Transport ingredients to the kitchen.
+
+Potential gameplay mechanics:
+- Crop growth cycles.
+- Farming resources.
+- Animal maintenance.
+- Food production.
+- Shared food storage.
+
+### 4.4 Medic
+
+Medics are responsible for treating injured and infected players.
+
+Responsibilities:
+- Treat injuries.
+- Prepare medicines.
+- Collect medicinal plants.
+- Monitor infected players.
+- Investigate possible cures.
+- Prepare medical kits.
+- Manage the infirmary.
+- Participate in rescue missions.
+
+Medics are particularly important when a Runner gets stung by a Griever.
+
+### 4.5 Cook
+
+Cooks are responsible for preparing food for the community.
+
+Responsibilities:
+- Prepare meals.
+- Collect ingredients.
+- Cook recipes.
+- Distribute food.
+- Maintain the kitchen.
+- Prepare food supplies for expeditions.
+- Prepare rations before the final escape.
+
+Food may influence:
+- Stamina.
+- Energy.
+- Recovery.
+- Physical resistance.
+
+### 4.6 Maintainer
+
+Maintainers handle general maintenance and logistical tasks.
+
+Responsibilities:
+- Clean the Glade.
+- Repair equipment.
+- Collect rubbish.
+- Organize storage.
+- Transport materials.
+- Maintain facilities.
+- Repair Runner equipment.
+- Assist other professions when necessary.
+
+This profession combines general maintenance, cleaning and logistical work.
+
+---
+
+## 5. Leadership System
+
+Leadership positions are separate from professions.
+
+The leadership structure consists of:
+
+1. Leader.
+2. Second-in-Command.
+3. Keepers.
+4. Regular Gladers.
+5. Greenies.
+
+### 5.1 Leader
+
+The Leader is the highest authority in the Glade.
+
+This position must have meaningful gameplay responsibilities and real decision-making power.
+
+Responsibilities:
+- Coordinate the community.
+- Manage important decisions.
+- Authorize special expeditions.
+- Decide how to handle infected players.
+- Authorize rescue missions.
+- Manage emergencies.
+- Set community priorities.
+- Coordinate the final escape.
+
+The Leader should have the authority to make decisions that affect the entire session.
+
+For example, when a Runner becomes infected, the Leader decides what happens to that player.
+
+### 5.2 Second-in-Command
+
+The Second-in-Command assists the Leader.
+
+Responsibilities:
+- Help coordinate the community.
+- Support important decisions.
+- Supervise the Keepers.
+- Take over leadership if the Leader is absent or incapacitated.
+
+### 5.3 Keepers
+
+Keepers supervise departments and coordinate their respective professions.
+
+Responsibilities:
+- Distribute tasks.
+- Supervise department activities.
+- Organize work shifts.
+- Report problems to the Leader.
+- Coordinate resources and priorities.
+
+There are three Keepers in the proposed 20-player distribution.
+
+They do not necessarily need to correspond one-to-one with every profession.
+
+### 5.4 Leadership Selection
+
+The exact method for selecting the Leader has not yet been decided.
+
+Possible systems include:
+- Elections.
+- Rotating leadership.
+- Experience-based selection.
+
+The Leader should not simply be the first player to join the server.
+
+---
+
+## 6. Task System
+
+Each profession should have access to a task board.
+
+Tasks are divided into three categories:
+
+### Daily Tasks
+Regular activities that help maintain the Glade.
+
+Examples:
+- Collect resources.
+- Prepare food.
+- Repair structures.
+- Harvest crops.
+- Treat injured players.
+
+### Department Tasks
+Objectives specific to a profession.
+
+Examples:
+- Build a new structure.
+- Discover a new maze section.
+- Prepare medical supplies.
+- Produce a certain amount of food.
+
+### Emergency Tasks
+Urgent objectives that appear when the community faces a problem.
+
+Examples:
+- Repair a damaged gate.
+- Treat an infected Runner.
+- Defend the Glade.
+- Transport supplies.
+- Prepare for a rescue mission.
+
+Tasks should encourage cooperation between professions.
+
+For example, Builders may need materials collected by Maintainers, while Cooks depend on Farmers for ingredients.
+
+---
+
+## 7. Grievers
+
+Grievers are the main hostile creatures inside the maze.
+
+They represent a serious threat to Runners and should make maze exploration dangerous.
+
+### Griever Attacks
+
+When a Griever attacks a Runner, several outcomes are possible:
+
+- The Runner escapes.
+- The Runner gets injured.
+- The Runner gets stung and infected.
+- The Runner dies instantly.
+
+An initial proposed probability distribution for an attack was:
+
+| Outcome | Probability |
+|---|---:|
+| Escape | 55% |
+| Stung | 35% |
+| Instant Death | 10% |
+
+These are preliminary balancing values and must be tested.
+
+The probability system should be balanced around the difficulty of encounters and the number of Grievers present.
+
+### Alpha Griever
+
+The Alpha Griever is a special and significantly more dangerous Griever.
+
+It protects an important area of the maze.
+
+Proposed characteristics:
+- Larger than regular Grievers.
+- More resistant to damage.
+- More dangerous attacks.
+- Requires cooperation to defeat.
+- Guards the Maze Key.
+
+The Alpha Griever does not necessarily require every Runner to participate. A smaller group should be able to confront it while other Runners explore or complete objectives.
+
+When defeated, it drops the **Maze Key**.
+
+The exact boss mechanics and difficulty remain to be designed.
+
+---
+
+## 8. Injuries, Infection and Death
+
+It is important to distinguish between three different player states.
+
+They must never be treated as interchangeable.
+
+### 8.1 Injured
+
+A player is injured when they take damage without being stung by a Griever.
+
+Characteristics:
+- The player survives the encounter.
+- They can return to the Glade.
+- Medics can treat them normally.
+- No special Leader decision is required.
+
+### 8.2 Stung / Infected
+
+A player becomes infected after being stung by a Griever.
+
+The player must be transported to the infirmary.
+
+Characteristics:
+- The player is isolated in quarantine.
+- They are placed in an infirmary bed.
+- Medics monitor their condition.
+- The infection progresses over time.
+- The Leader must decide what happens to them.
+
+Possible infection stages:
+
+1. Infection.
+2. Symptoms.
+3. Critical.
+4. Outcome.
+
+The infection does not automatically mean death.
+
+#### Leader Decisions
+
+The Leader has three possible decisions:
+
+**Attempt Cure**
+- Keep the infected player alive.
+- Medics attempt to discover or administer a cure.
+- The player may recover.
+
+**Continue Quarantine**
+- Keep the player isolated.
+- Give Medics more time to monitor the infection.
+- The infection may continue progressing.
+
+**Execute**
+- The infected player is eliminated.
+- This is a permanent decision.
+- The player cannot be recovered through a rescue mission.
+
+A decision timer should prevent the entire session from becoming blocked if the Leader does not respond.
+
+The exact infection duration and treatment mechanics remain to be balanced.
+
+### 8.3 Dead
+
+A player can die during an expedition or as a consequence of terminal infection.
+
+Characteristics:
+- The player's body remains in the maze if they die there.
+- The player enters spectator mode.
+- A rescue mission may be authorized by the Leader.
+- The body may be recoverable for a limited time.
+
+Death caused by execution is permanent.
+
+Bodies that are destroyed or become unrecoverable cannot be revived.
+
+---
+
+## 9. Rescue Missions
+
+When a Runner dies inside the maze, the Leader may authorize a rescue mission.
+
+The objective is to recover the player's body and potentially bring them back to life.
+
+### Rescue Mission Structure
+
+1. A Runner dies inside the maze.
+2. The Leader receives information about the death.
+3. The Leader decides whether to authorize a rescue mission.
+4. Runners and at least one Medic enter the maze.
+5. The team searches for the body.
+6. If the body is recoverable, the Medic may attempt a revival.
+7. The team must safely return to the Glade.
+
+### Revival Mechanics
+
+A Medic can carry a special **Revival Kit**.
+
+The kit allows the Medic to attempt to revive a recovered body.
+
+Conditions:
+- The body must still be recoverable.
+- The body must not have been destroyed.
+- The death must not have resulted from execution.
+- The rescue must happen within the recovery time limit.
+
+The probability of successful revival and the exact recovery window remain undecided.
+
+### Rescue Mission Consequences
+
+Rescue missions should involve meaningful risks.
+
+For example:
+- The Glade temporarily loses a Medic.
+- Runners are exposed to additional danger.
+- Resources may be consumed.
+- The team risks further casualties.
+
+The Leader must decide whether saving a player is worth the risk.
+
+Directly selling revives for Robux is not currently the preferred approach. Cooperative rescue missions are considered more appropriate for the game's survival atmosphere.
+
+---
+
+## 10. Main Storyline
+
+The main story is structured around discovering the Maze Key, opening the maze and escaping the Glade.
+
+The story is inspired by the first Maze Runner movie, but specific gameplay events and explanations can be original to MAZEBOUND.
+
+### Phase 1 — The Arrival
+
+Players arrive at the Glade.
+
+- Players receive their professions.
+- Leadership positions are assigned.
+- Players become familiar with the settlement.
+- The session begins.
+
+### Phase 2 — The Glade
+
+Players begin working together.
+
+- Professions start completing their tasks.
+- The community gathers resources.
+- Builders maintain the settlement.
+- Farmers produce food.
+- Medics prepare medical supplies.
+- Runners prepare for expeditions.
+
+### Phase 3 — The Maze
+
+Runners enter the maze.
+
+Their objectives include:
+- Discovering new areas.
+- Mapping corridors.
+- Finding clues.
+- Investigating unusual locations.
+- Locating the Alpha Griever.
+
+The rest of the community continues maintaining the Glade.
+
+### Phase 4 — The Alpha
+
+Runners locate and confront the Alpha Griever.
+
+The encounter should be a major challenge.
+
+When the Alpha is defeated, it drops the Maze Key.
+
+The Runners must recover the key and return to the Glade.
+
+### Phase 5 — The First Door
+
+The Maze Key is brought to the main gate.
+
+The Leader is called to the entrance.
+
+The Leader can decide when to use the key, allowing the community a short preparation period.
+
+However, opening the gate is mandatory for story progression.
+
+If the Leader does not act within the allowed time, the gate opens automatically.
+
+### Phase 6 — The Breach
+
+When the main gate opens, the other three gates of the Glade also open.
+
+This triggers a Griever invasion.
+
+The simultaneous opening of all four gates can be explained through an original central security mechanism connected to the maze.
+
+Opening the main gate triggers the system, causing all gates to unlock.
+
+This is a deliberate trap or security failure built into the maze.
+
+The invasion is mandatory and cannot be permanently prevented by the Leader.
+
+#### Profession Responsibilities During the Breach
+
+| Profession | Responsibility |
+|---|---|
+| Runners | Distract Grievers, find escape routes and rescue trapped players. |
+| Builders | Reinforce barricades and block entrances. |
+| Farmers | Transport food and supplies. |
+| Medics | Treat injured players and assist infected players. |
+| Cooks | Prepare food and emergency rations. |
+| Maintainers | Repair defenses and transport resources. |
+| Leader | Coordinate the defense and make important decisions. |
+
+The objective is not to defend the Glade forever.
+
+Players must survive the invasion until they can escape.
+
+### Phase 7 — The Last Night
+
+After the invasion, the remaining players regroup.
+
+They have a short period to prepare for the final escape.
+
+Objectives:
+- Treat surviving injured players.
+- Gather food and water.
+- Collect medical supplies.
+- Prepare tools.
+- Organize the surviving players.
+- Decide who will lead the escape.
+
+The Leader coordinates the remaining community.
+
+### Phase 8 — The Escape
+
+The following day, surviving players attempt to escape the maze.
+
+This must be a playable cooperative sequence, not simply a cutscene.
+
+Possible responsibilities:
+- Runners lead the group.
+- Builders help overcome obstacles.
+- Medics accompany injured players.
+- Other professions transport supplies.
+- The Leader coordinates the group.
+
+The escape should include:
+- Environmental obstacles.
+- Griever encounters.
+- Teamwork challenges.
+- Possible alternative routes.
+- Decisions that affect survival.
+
+Players who successfully reach the destination complete the session.
+
+### Phase 9 — The End
+
+Players who successfully escape receive their rewards.
+
+Players who died remain spectators until the session ends.
+
+The server then resets and prepares for a new session.
+
+---
+
+## 11. Monetization Philosophy
+
+The game may use Robux purchases to support development and provide optional benefits.
+
+The Runner priority system is the main monetization concept currently discussed.
+
+However, purchases should not undermine the survival and cooperative nature of the game.
+
+Potential cosmetic purchases:
+- Profession uniforms.
+- Medical kit appearances.
+- Character cosmetics.
+- Animations.
+- Other visual customization.
+
+Directly selling revives is not currently the preferred direction.
+
+Reputation must remain earnable through normal gameplay.
+
+---
+
+## 12. Important Design Rules
+
+These rules should be respected when implementing systems.
+
+1. Injured, Stung and Dead are three distinct states.
+2. Being stung does not automatically mean death.
+3. Only the Leader can make the designated final decision regarding infected players.
+4. The Second-in-Command takes over when the Leader is unavailable.
+5. Keepers supervise departments rather than replacing the Leader.
+6. The four gates opening during The Breach is a mandatory story event.
+7. The Leader may delay opening the main gate briefly but cannot block the story indefinitely.
+8. Rescue missions require authorization and involve real risks.
+9. Execution deaths cannot be reversed.
+10. Professions must have meaningful tasks and responsibilities.
+11. The game should encourage cooperation between departments.
+12. The target session duration is approximately 30 minutes.
+
+---
+
+## 13. Unresolved Design Decisions
+
+The following points still need to be discussed and finalized.
+
+- [ ] Exact method of selecting the Leader.
+- [ ] Exact probability values for Runner reputation.
+- [ ] Robux price and implementation of Runner priority.
+- [ ] Exact Griever attack probabilities.
+- [ ] Alpha Griever health, attacks and mechanics.
+- [ ] Infection duration and progression.
+- [ ] Whether infection treatment requires specific resources.
+- [ ] Rescue mission time limit.
+- [ ] Revival Kit mechanics and success probability.
+- [ ] Whether the body can be recovered in every death scenario.
+- [ ] Exact duration of the automatic gate-opening timer.
+- [ ] Final escape mechanics and possible failure conditions.
+- [ ] Rewards for successful escape.
+- [ ] Whether session duration can extend beyond 30 minutes.
+
+---
+
+## 14. Development Priorities
+
+The game should be developed in stages.
+
+Suggested initial implementation order:
+
+1. Core multiplayer session and player distribution.
+2. Profession assignment system.
+3. Glade environment and basic interactions.
+4. Profession tasks and resource systems.
+5. Leadership and permissions.
+6. Maze generation or maze layout.
+7. Runner exploration and mapping.
+8. Griever AI and combat.
+9. Injuries, infection and death.
+10. Infirmary and medical systems.
+11. Rescue missions.
+12. Alpha Griever and Maze Key.
+13. The Breach event.
+14. The Last Night and The Escape.
+15. Rewards, progression and monetization.
+
+The initial goal should be a functional playable session before implementing every advanced system.
+
+**MAZEBOUND's central gameplay loop is built around a community that must cooperate to survive, explore the maze, confront its dangers and ultimately escape together.**
