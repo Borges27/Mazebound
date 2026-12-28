@@ -6,10 +6,14 @@
 --   Radius (studs)        - how far it wanders from its starting point
 --   SightDistance (studs) - how close a player must be to be chased
 --   LoseDistance (studs)  - how far a player must get to be left alone
---   Damage                - health the sting takes
+--   Damage                - health lost to the sting, or to the fall when there is no sting
+--   StingChance (0-1)     - how often a grabbed player is stung and infected
+--   KillChance (0-1)      - how often a grabbed player is killed; otherwise they are thrown and injured
 --   ThrowForce            - speed (studs/s) of the throw
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+
+local PlayerCondition = require(script.Parent.PlayerCondition)
 
 local model = workspace:WaitForChild("Creature") :: Model
 local root = model:FindFirstChild("RootPart") :: BasePart
@@ -76,6 +80,8 @@ local spared: { [Player]: number } = {} -- players just thrown get a few seconds
 
 -- attack: times (s) in the "Attack" animation and where the claw closes
 local GRAB_TIME, STING_TIME, THROW_TIME = 0.6, 1.667, 2.6
+-- with no sting, the animations skip the stab: the pose is the same at both ends of each jump
+local SKIP_FROM, SKIP_TO, STRUGGLE_AGAIN = 1.6, 2.1, 0.35
 local CLAW_REACH = 10.2 -- how far in front of the origin the claw closes
 local GRAB_RADIUS = 4.5 -- leaving this radius dodges the grab
 local COOLDOWN, ESCAPE_TIME = 2, 6
@@ -182,7 +188,18 @@ local function waitUntil(track: AnimationTrack, moment: number, started: number)
 	end
 end
 
-local function throwPlayer(player: Player, character: Model, humanoid: Humanoid, part: BasePart, lethal: boolean, flail: AnimationTrack?)
+type Outcome = "Injured" | "Infected" | "Dead"
+
+local function rollOutcome(): Outcome
+	local roll = random:NextNumber()
+	local kill = setting("KillChance", 0.1)
+	if roll < kill then
+		return "Dead"
+	end
+	return if roll < kill + setting("StingChance", 0.35) then "Infected" else "Injured"
+end
+
+local function throwPlayer(player: Player, character: Model, humanoid: Humanoid, part: BasePart, outcome: Outcome, flail: AnimationTrack?)
 	local forward = root.CFrame.LookVector
 	local force = setting("ThrowForce", 120)
 	part:SetNetworkOwner(nil) -- the server owns the flight; handed back to the player on landing
@@ -204,9 +221,14 @@ local function throwPlayer(player: Player, character: Model, humanoid: Humanoid,
 	if flail then
 		flail:Stop(0.3)
 	end
-	if lethal then
-		humanoid.Health = 0
+	if player.Character ~= character then
 		return
+	end
+	if outcome == "Dead" then
+		PlayerCondition.kill(player)
+		return
+	elseif outcome == "Injured" then
+		PlayerCondition.injure(player, setting("Damage", 35))
 	end
 	task.wait(0.9) -- stays down before getting up
 	if part:IsDescendantOf(workspace) and humanoid.Health > 0 then
@@ -263,12 +285,21 @@ local function attack(player: Player)
 			grip.C0 = offset:Lerp(CFrame.identity, math.min(1, (os.clock() - closing) / 0.12))
 		until os.clock() - closing >= 0.12
 
-		waitUntil(strike, STING_TIME, started)
-		local damage = setting("Damage", 35)
-		local lethal = humanoid.Health <= damage
-		if part:IsDescendantOf(workspace) and humanoid.Health > 0 then
-			humanoid.Health = math.max(1, humanoid.Health - damage) -- if fatal, dies on landing
-			playSound("Sting")
+		local outcome = rollOutcome()
+		if outcome == "Injured" then
+			waitUntil(strike, SKIP_FROM, started)
+			strike.TimePosition = SKIP_TO
+			if held then
+				held.TimePosition = STRUGGLE_AGAIN
+			end
+		else
+			waitUntil(strike, STING_TIME, started)
+			if player.Character == character and humanoid.Health > 0 then
+				playSound("Sting")
+				if outcome == "Infected" then -- a killing sting leaves no infection: they die on landing
+					PlayerCondition.sting(player, setting("Damage", 35))
+				end
+			end
 		end
 
 		waitUntil(strike, THROW_TIME, started)
@@ -283,7 +314,7 @@ local function attack(player: Player)
 				held:Stop(0.1)
 			end
 			playSound("Throw")
-			task.spawn(throwPlayer, player, character, humanoid, part, lethal, flail)
+			task.spawn(throwPlayer, player, character, humanoid, part, outcome, flail)
 		end
 		waitUntil(strike, strike.Length - 0.1, started)
 	else
