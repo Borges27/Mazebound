@@ -50,20 +50,20 @@ end
 
 -- WALL AND DOOR FINISH. Images made by ../src and uploaded to the group that owns the game. Without its id an image is left out
 local IMAGES = {
-	concrete_color = "",
-	concrete_normal = "",
-	concrete_roughness = "",
-	steel_color = "",
-	steel_normal = "",
-	steel_roughness = "",
-	steel_metalness = "",
-	face_a = "",
-	face_b = "",
-	face_c = "",
-	post_a = "",
-	ivy_hang = "",
-	ivy_climb = "",
-	ivy_clump = "",
+	concrete_color = "94774991636857",
+	concrete_normal = "97800786327093",
+	concrete_roughness = "96979499424797",
+	steel_color = "116392367936079",
+	steel_normal = "134600549587487",
+	steel_roughness = "84617813597897",
+	steel_metalness = "98342502952023",
+	face_a = "89782866112593",
+	face_b = "128307908937217",
+	face_c = "123514314821688",
+	post_a = "97700734474499",
+	ivy_hang = "95053440961427",
+	ivy_climb = "96473349781972",
+	ivy_clump = "113688670317940",
 }
 local ageing = Random.new(SEED + 1) -- its own numbers, so the finish never moves the layout
 local MaterialService = game:GetService("MaterialService")
@@ -126,10 +126,10 @@ local function card(wall: BasePart, frame: CFrame, name: string, scale: number, 
 	else
 		at *= lean
 	end
-	local leaves = part(wall, "Ivy", size, at, Enum.Material.SmoothPlastic, Color3.new(1, 1, 1))
+	local leaves = part(wall, "Ivy", size, at, Enum.Material.Fabric, Color3.new(1, 1, 1)) -- a smooth material mirrors the sky at a low angle
 	leaves.Transparency = 1
 	leaves.CanCollide, leaves.CanTouch, leaves.CanQuery, leaves.CastShadow = false, false, false, false
-	local dark = ageing:NextNumber(0.62, 0.85)
+	local dark = ageing:NextNumber(0.5, 0.72)
 	decal(leaves, Enum.NormalId.Front, name, Color3.new(dark * ageing:NextNumber(0.9, 1.05), dark, dark * 0.8))
 end
 -- frame: the foot of the face, in its middle, looking out. lush 0-1: how much of it the ivy has taken
@@ -168,8 +168,14 @@ part(ground, "Glade", V(half * 2, 4, half * 2), CFrame.new(0, -2, 0), GRASS, Col
 local edge = CELL * CELLS / 2 + 60
 local strip = edge - half
 for _, s in { -1, 1 } do
-	part(ground, "Maze", V(edge * 2, 4, strip), CFrame.new(0, -2, s * (half + strip / 2)), CONCRETE, Color3.fromRGB(92, 92, 86))
-	part(ground, "Maze", V(strip, 4, half * 2), CFrame.new(s * (half + strip / 2), -2, 0), CONCRETE, Color3.fromRGB(92, 92, 86))
+	for _, floor in {
+		part(ground, "Maze", V(edge * 2, 4, strip), CFrame.new(0, -2, s * (half + strip / 2)), CONCRETE, Color3.fromRGB(92, 92, 86)),
+		part(ground, "Maze", V(strip, 4, half * 2), CFrame.new(s * (half + strip / 2), -2, 0), CONCRETE, Color3.fromRGB(92, 92, 86)),
+	} do
+		if finish(floor, "MazeConcrete").MaterialVariant ~= "" then
+			floor.Color = Color3.fromRGB(178, 174, 160) -- darker than the walls: dust and earth stay on it
+		end
+	end
 end
 
 -- MAZE. Every wall is its own part, named after its place in the grid, so any of them can move later.
@@ -262,7 +268,7 @@ local function dress(wall: BasePart, x: number, z: number, out: Vector3, face: E
 	if inMaze(x, z) then
 		age(wall, face)
 		local foot = wall.Position + out * WALL / 2 - V(0, HEIGHT / 2, 0)
-		ivy(wall, CFrame.lookAlong(foot, out), span, HEIGHT, 0.3)
+		ivy(wall, CFrame.lookAlong(foot, out), span, HEIGHT, 0.5)
 	end
 end
 local function wallAt(axis: { { boolean } }, i: number, j: number): boolean
@@ -356,7 +362,7 @@ for side = 0, 3 do
 			local block = finish(part(blocks, "Block", V(width, tall, depth + 3), frame * CFrame.new(s * (at + width / 2), tall / 2, (depth - 3) / 2), CONCRETE, shade(GREY, 0.18)), "MazeConcrete")
 			age(block, Enum.NormalId.Back)
 			local gate = at < span / 2 + 4 -- the ivy is thickest on both sides of the doors
-			ivy(block, frame * CFrame.new(s * (at + width / 2), 0, depth) * CFrame.Angles(0, math.pi, 0), width, tall, if gate then 1.4 else 0.6)
+			ivy(block, frame * CFrame.new(s * (at + width / 2), 0, depth) * CFrame.Angles(0, math.pi, 0), width, tall, if gate then 1.4 else 0.8)
 			at += width
 		end
 	end
