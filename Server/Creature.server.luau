@@ -6,9 +6,9 @@
 --   Radius (studs)        - how far it wanders from its starting point
 --   SightDistance (studs) - how close a player must be to be chased
 --   LoseDistance (studs)  - how far a player must get to be left alone
---   Damage                - health lost to the sting, or to the fall when there is no sting
---   StingChance (0-1)     - how often a grabbed player is stung and infected
---   KillChance (0-1)      - how often a grabbed player is killed; otherwise they are thrown and injured
+--   Damage                - health lost to a swipe or a sting
+--   StingChance (0-1)     - how often it attacks with the sting, which infects
+--   KillChance (0-1)      - how often it attacks with the slam, which kills; otherwise it swipes, which injures
 --   ThrowForce            - speed (studs/s) of the throw
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -78,10 +78,12 @@ local attacking = false
 local nextAttack = 0
 local spared: { [Player]: number } = {} -- players just thrown get a few seconds to escape
 
--- attack: times (s) in the "Attack" animation and where the claw closes
-local GRAB_TIME, STING_TIME, THROW_TIME = 0.6, 1.667, 2.6
--- with no sting, the animations skip the stab: the pose is the same at both ends of each jump
-local SKIP_FROM, SKIP_TO, STRUGGLE_AGAIN = 1.6, 2.1, 0.35
+-- times (s) in each attack animation
+local STING = { grab = 0.6, sting = 1.667, throw = 2.6 }
+local SWIPE = { hit = 0.81 }
+local SLAM = { grab = 0.7, first = 1.85, second = 2.73, release = 2.83 }
+-- the slams count 0.1 s after contact, while the tail is still down: clients see the animation slightly late
+local SWIPE_NEAR, SWIPE_FAR, SWIPE_ANGLE = 5, 15.5, math.rad(50) -- area the tail sweeps, in front
 local CLAW_REACH = 10.2 -- how far in front of the origin the claw closes
 local GRAB_RADIUS = 4.5 -- leaving this radius dodges the grab
 local COOLDOWN, ESCAPE_TIME = 2, 6
@@ -188,134 +190,209 @@ local function waitUntil(track: AnimationTrack, moment: number, started: number)
 	end
 end
 
-type Outcome = "Injured" | "Infected" | "Dead"
+type Victim = { player: Player, character: Model, humanoid: Humanoid, part: BasePart, animator: Animator? }
 
-local function rollOutcome(): Outcome
-	local roll = random:NextNumber()
-	local kill = setting("KillChance", 0.1)
-	if roll < kill then
-		return "Dead"
+local function victimOf(player: Player): Victim?
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local part = character and character:FindFirstChild("HumanoidRootPart")
+	if not preyPosition(player) or not character or not humanoid or not part or not part:IsA("BasePart") then
+		return nil
 	end
-	return if roll < kill + setting("StingChance", 0.35) then "Infected" else "Injured"
+	return {
+		player = player,
+		character = character,
+		humanoid = humanoid,
+		part = part,
+		animator = humanoid:FindFirstChildOfClass("Animator"),
+	}
 end
 
-local function throwPlayer(player: Player, character: Model, humanoid: Humanoid, part: BasePart, outcome: Outcome, flail: AnimationTrack?)
-	local forward = root.CFrame.LookVector
-	local force = setting("ThrowForce", 120)
-	part:SetNetworkOwner(nil) -- the server owns the flight; handed back to the player on landing
-	part.AssemblyLinearVelocity = forward * force + Vector3.yAxis * force * 0.45
-	part.AssemblyAngularVelocity = root.CFrame.RightVector * -7 + Vector3.yAxis * 2
+local function stillThere(victim: Victim): boolean
+	return victim.player.Character == victim.character and victim.part:IsDescendantOf(workspace) and victim.humanoid.Health > 0
+end
 
+-- knocks the victim into the air and gets them back on their feet after landing
+local function launch(victim: Victim, velocity: Vector3, spin: Vector3)
+	local part, humanoid = victim.part, victim.humanoid
+	spared[victim.player] = os.clock() + ESCAPE_TIME
+	humanoid.Sit = false
+	humanoid.PlatformStand = true
+	part:SetNetworkOwner(nil) -- the server owns the flight; handed back to the player on landing
+	part.AssemblyLinearVelocity = velocity
+	part.AssemblyAngularVelocity = spin
+	local flail = victim.animator and loadOn(victim.animator, "PlayerThrown", Enum.AnimationPriority.Action4)
+	if flail then
+		flail.Looped = true
+		flail:Play(0.1)
+	end
+
+	local fall = RaycastParams.new()
+	fall.FilterType = Enum.RaycastFilterType.Exclude
+	fall.FilterDescendantsInstances = { victim.character, model }
+	fall.RespectCanCollide = true
 	local started = os.clock()
-	while part:IsDescendantOf(workspace) and os.clock() - started < 6 do
+	while stillThere(victim) and os.clock() - started < 6 do
 		RunService.Heartbeat:Wait()
-		local flying = os.clock() - started
-		local fall = RaycastParams.new()
-		fall.FilterType = Enum.RaycastFilterType.Exclude
-		fall.FilterDescendantsInstances = { character, model }
-		fall.RespectCanCollide = true
-		if flying > 0.3 and (workspace:Raycast(part.Position, -Vector3.yAxis * 3, fall) or part.AssemblyLinearVelocity.Magnitude < 4) then
+		local landed = workspace:Raycast(part.Position, -Vector3.yAxis * 3, fall) or part.AssemblyLinearVelocity.Magnitude < 4
+		if os.clock() - started > 0.3 and landed then
 			break
 		end
 	end
 	if flail then
 		flail:Stop(0.3)
 	end
-	if player.Character ~= character then
-		return
-	end
-	if outcome == "Dead" then
-		PlayerCondition.kill(player)
-		return
-	elseif outcome == "Injured" then
-		PlayerCondition.injure(player, setting("Damage", 35))
-	end
 	task.wait(0.9) -- stays down before getting up
-	if part:IsDescendantOf(workspace) and humanoid.Health > 0 then
+	if stillThere(victim) then
 		part.AssemblyAngularVelocity = Vector3.zero
 		humanoid.PlatformStand = false
-		if player.Parent then
-			part:SetNetworkOwner(player)
-		end
+		part:SetNetworkOwner(victim.player)
 	end
 end
 
+-- closes the claw on the player if they are still within reach
+local function grab(player: Player, clipName: string): (Victim?, Weld?, AnimationTrack?)
+	local victim = victimOf(player)
+	if not victim then
+		return nil
+	end
+	local reach = root.CFrame * CFrame.new(0, 3.5, -CLAW_REACH)
+	local gap = victim.part.Position - reach.Position
+	if (gap * HORIZONTAL).Magnitude > GRAB_RADIUS or math.abs(gap.Y) >= 5 then
+		return nil
+	end
+	victim.humanoid.Sit = false
+	victim.humanoid.PlatformStand = true
+	-- the grip closes over 0.12 s so the player does not snap into place
+	local grip = Instance.new("Weld")
+	grip.Part0 = claw
+	grip.Part1 = victim.part
+	local offset = claw.CFrame:ToObjectSpace(victim.part.CFrame)
+	grip.C0 = offset
+	grip.Parent = claw
+	playSound("Grab")
+	local held = victim.animator and loadOn(victim.animator, clipName, Enum.AnimationPriority.Action4)
+	if held then
+		held.Looped = false
+		held:Play(0.08)
+	end
+	local closing = os.clock()
+	repeat
+		RunService.Heartbeat:Wait()
+		grip.C0 = offset:Lerp(CFrame.identity, math.min(1, (os.clock() - closing) / 0.12))
+	until os.clock() - closing >= 0.12
+	return victim, grip, held
+end
+
+type Attack = { clip: string, run: (player: Player, strike: AnimationTrack, started: number) -> boolean }
+
+-- grabs, stings and throws: infects. Each attack returns false when it misses and the tail should pull back.
+local sting: Attack = {
+	clip = "Sting",
+	run = function(player, strike, started)
+		waitUntil(strike, STING.grab, started)
+		local victim, grip, held = grab(player, "PlayerGrabbed")
+		if not victim or not grip then
+			return false
+		end
+		waitUntil(strike, STING.sting, started)
+		if stillThere(victim) then
+			playSound("Sting")
+			PlayerCondition.sting(player, setting("Damage", 35))
+		end
+		waitUntil(strike, STING.throw, started)
+		grip:Destroy()
+		if held then
+			held:Stop(0.1)
+		end
+		if stillThere(victim) then
+			local force = setting("ThrowForce", 120)
+			playSound("Throw")
+			task.spawn(launch, victim, root.CFrame.LookVector * force + Vector3.yAxis * force * 0.45, root.CFrame.RightVector * -7 + Vector3.yAxis * 2)
+		end
+		return true
+	end,
+}
+
+-- sweeps the tail across the front, from its right to its left: injures
+local swipe: Attack = {
+	clip = "Swipe",
+	run = function(player, strike, started)
+		waitUntil(strike, SWIPE.hit - 0.12, started)
+		playSound("Throw")
+		waitUntil(strike, SWIPE.hit, started)
+		local victim = victimOf(player)
+		if victim then
+			local at = root.CFrame:PointToObjectSpace(victim.part.Position)
+			local distance = Vector2.new(at.X, at.Z).Magnitude
+			local inside = distance > SWIPE_NEAR and distance < SWIPE_FAR and math.abs(math.atan2(at.X, -at.Z)) < SWIPE_ANGLE
+			if inside and math.abs(at.Y - 3) < 5 then
+				local force = setting("ThrowForce", 120)
+				local direction = (root.CFrame.LookVector * 0.6 - root.CFrame.RightVector * 0.8).Unit
+				playSound("Slam")
+				PlayerCondition.injure(player, setting("Damage", 35))
+				if stillThere(victim) then
+					task.spawn(launch, victim, direction * force * 0.7 + Vector3.yAxis * force * 0.35, root.CFrame.LookVector * 9 + Vector3.yAxis * 6)
+				end
+			end
+		end
+		return true -- hit or miss, the swing carries through
+	end,
+}
+
+-- grabs, lifts and beats the player on the ground twice: kills
+local slam: Attack = {
+	clip = "Slam",
+	run = function(player, strike, started)
+		waitUntil(strike, SLAM.grab, started)
+		local victim, grip, held = grab(player, "PlayerSlammed")
+		if not victim or not grip then
+			return false
+		end
+		local impact = root:FindFirstChild("SlamPoint")
+		local dust = impact and impact:FindFirstChild("Dust")
+		for _, moment in { SLAM.first, SLAM.second } do
+			waitUntil(strike, moment, started)
+			playSound("Slam")
+			if dust and dust:IsA("ParticleEmitter") then
+				dust:Emit(18)
+			end
+		end
+		waitUntil(strike, SLAM.release, started)
+		if stillThere(victim) then
+			PlayerCondition.kill(player)
+		end
+		grip:Destroy()
+		if held then
+			held:Stop(0)
+		end
+		return true
+	end,
+}
+
+local function chooseAttack(): Attack
+	local roll = random:NextNumber()
+	local kill = setting("KillChance", 0.1)
+	if roll < kill then
+		return slam
+	end
+	return if roll < kill + setting("StingChance", 0.35) then sting else swipe
+end
+
 local function attack(player: Player)
-	local strike = loadOn(animator, "Attack", Enum.AnimationPriority.Action)
+	local chosen = chooseAttack()
+	local strike = loadOn(animator, chosen.clip, Enum.AnimationPriority.Action)
 	if not strike then
 		nextAttack = os.clock() + 5 -- no published animation, no attack
 		return
 	end
 	attacking = true
 	play(nil)
-	root.Anchored = true -- stands firm: the weight of the held player must not drag it
+	root.Anchored = true -- stands firm: the weight of a held player must not drag it
 	strike.Looped = false
 	strike:Play(0.12)
 	local started = os.clock()
-	waitUntil(strike, GRAB_TIME, started)
-
-	local character = player.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	local part = character and character:FindFirstChild("HumanoidRootPart")
-	local point = preyPosition(player)
-	local reach = root.CFrame * CFrame.new(0, 3.5, -CLAW_REACH)
-	local caught = point ~= nil and ((point - reach.Position) * HORIZONTAL).Magnitude <= GRAB_RADIUS and math.abs(point.Y - reach.Y) < 5
-
-	if caught and character and humanoid and part and part:IsA("BasePart") then
-		humanoid.Sit = false
-		humanoid.PlatformStand = true
-		-- held by the claw; the grip closes over 0.12 s so the player does not snap into place
-		local grip = Instance.new("Weld")
-		grip.Part0 = claw
-		grip.Part1 = part
-		local offset = claw.CFrame:ToObjectSpace(part.CFrame)
-		grip.C0 = offset
-		grip.Parent = claw
-		playSound("Grab")
-		local victim = humanoid:FindFirstChildOfClass("Animator")
-		local held = victim and loadOn(victim, "PlayerGrabbed", Enum.AnimationPriority.Action4)
-		local flail = victim and loadOn(victim, "PlayerThrown", Enum.AnimationPriority.Action4)
-		if held then
-			held.Looped = false
-			held:Play(0.08)
-		end
-		local closing = os.clock()
-		repeat
-			RunService.Heartbeat:Wait()
-			grip.C0 = offset:Lerp(CFrame.identity, math.min(1, (os.clock() - closing) / 0.12))
-		until os.clock() - closing >= 0.12
-
-		local outcome = rollOutcome()
-		if outcome == "Injured" then
-			waitUntil(strike, SKIP_FROM, started)
-			strike.TimePosition = SKIP_TO
-			if held then
-				held.TimePosition = STRUGGLE_AGAIN
-			end
-		else
-			waitUntil(strike, STING_TIME, started)
-			if player.Character == character and humanoid.Health > 0 then
-				playSound("Sting")
-				if outcome == "Infected" then -- a killing sting leaves no infection: they die on landing
-					PlayerCondition.sting(player, setting("Damage", 35))
-				end
-			end
-		end
-
-		waitUntil(strike, THROW_TIME, started)
-		grip:Destroy()
-		if part:IsDescendantOf(workspace) and humanoid.Health > 0 then
-			spared[player] = os.clock() + ESCAPE_TIME
-			if flail then
-				flail.Looped = true
-				flail:Play(0.1)
-			end
-			if held then
-				held:Stop(0.1)
-			end
-			playSound("Throw")
-			task.spawn(throwPlayer, player, character, humanoid, part, outcome, flail)
-		end
+	if chosen.run(player, strike, started) then
 		waitUntil(strike, strike.Length - 0.1, started)
 	else
 		strike:Stop(0.4) -- missed: pulls the tail back

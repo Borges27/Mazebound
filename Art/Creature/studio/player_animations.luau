@@ -1,4 +1,4 @@
--- Builds "PlayerGrabbed" and "PlayerThrown" (R15) in ServerStorage.RBX_ANIMSAVES.Creature. Run in Studio, in edit mode.
+-- Builds "PlayerGrabbed", "PlayerSlammed" and "PlayerThrown" (R15) in ServerStorage.RBX_ANIMSAVES.Creature. Run in Studio, in edit mode.
 local rad,sin=math.rad,math.sin local FPS=30
 local TREE={LowerTorso={"UpperTorso","LeftUpperLeg","RightUpperLeg"},UpperTorso={"Head","LeftUpperArm","RightUpperArm"},LeftUpperArm={"LeftLowerArm"},RightUpperArm={"RightLowerArm"},LeftLowerArm={"LeftHand"},RightLowerArm={"RightHand"},LeftUpperLeg={"LeftLowerLeg"},RightUpperLeg={"RightLowerLeg"},LeftLowerLeg={"LeftFoot"},RightLowerLeg={"RightFoot"}}
 local function build(name,len,loop,fn)
@@ -22,9 +22,19 @@ build("PlayerGrabbed",2,false,function(t)
  LeftUpperArm={mix(80,88+12*k2,30,14),0,mix(-10,16,-48,-5)},LeftLowerArm={mix(15,56-12*k,70,9)},LeftHand={mix(0,-20,45,-10)},
  RightUpperLeg={mix(48,22+34*k,-14,9),0,mix(3,4,12,3)},RightLowerLeg={mix(-20,-42+30*k2,-24,-14)},RightFoot={mix(-10,-15,-32,-24)},
  LeftUpperLeg={mix(38,18-36*k,-8,3),0,mix(-3,-4,-14,-2)},LeftLowerLeg={mix(-28,-38-28*k2,-16,-20)},LeftFoot={mix(-10,-12,-32,-20)}} end)
+-- 0 = grabbed, 1.05 = first slam, 1.93 = second slam
+build("PlayerSlammed",2.1,false,function(t)
+ local hit=1-sm(0,.18,t) local drop=sm(.86,.94,t)*(1-sm(1.03,1.07,t))+sm(1.76,1.84,t)*(1-sm(1.91,1.95,t)) -- limbs trail behind the fall
+ local splay=sm(1.03,1.07,t)*(1-sm(1.2,1.45,t))+sm(1.91,1.95,t)
+ local limp=sm(1.2,1.45,t)*(1-sm(1.76,1.84,t))
+ local go=math.max(0,1-hit-drop-splay-limp) local k,k2=sin(t*17),sin(t*17+2.1)
+ local function mix(a,b,c,d,e) return a*hit+b*go+c*drop+d*splay+e*limp end
+ return {LowerTorso={mix(-12,5*k,-8,6,-6),0,4*k2*go},UpperTorso={mix(-38,-4+7*k2,-24,12,-20),11*k*go,0},Head={mix(-25,14+9*k2,-30,26,-36),16*sin(t*11)*go,mix(0,0,0,14,8)},
+ RightUpperArm={mix(70,100+14*k,95,14,10),0,mix(10,-14,12,74,8)},RightLowerArm={mix(20,50+16*k2,18,30,14)},LeftUpperArm={mix(80,92+16*k2,82,-6,16),0,mix(-10,14,-20,-58,-6)},LeftLowerArm={mix(15,58-14*k,26,44,10)},
+ RightUpperLeg={mix(48,24+40*k,62,6,12),0,mix(3,4,6,24,4)},RightLowerLeg={mix(-20,-46+34*k2,-20,-12,-18)},LeftUpperLeg={mix(38,20-42*k,48,28,4),0,mix(-3,-4,-8,-16,-3)},LeftLowerLeg={mix(-28,-42-32*k2,-34,-52,-24)},RightFoot={-22},LeftFoot={-18}} end)
 -- flight: arms and legs drag at different rhythms; loops every 0.8 s
 build("PlayerThrown",.8,true,function(t) local a,b,c=sin(TAU*t/.8),sin(TAU*t/.8+1.9),sin(2*TAU*t/.8+.7)
  return {LowerTorso={6*a,0,0},UpperTorso={-14+8*b,8*a,0},Head={-10+9*c,10*a,0},RightUpperArm={95+42*a,0,38+14*b},RightLowerArm={28+20*c},LeftUpperArm={70+46*b,0,-44-12*a},LeftLowerArm={34+18*a},
  RightUpperLeg={30+24*b,0,8},RightLowerLeg={-36+18*c},LeftUpperLeg={12-26*a,0,-10},LeftLowerLeg={-30-20*b},RightFoot={-20},LeftFoot={-25}} end)
-local fo=workspace.Creature.Animations for _,n in {"Attack","PlayerGrabbed","PlayerThrown"} do if not fo:FindFirstChild(n) then local a=Instance.new("Animation") a.Name=n a.Parent=fo end end
+local fo=workspace.Creature.Animations for _,n in {"PlayerGrabbed","PlayerSlammed","PlayerThrown"} do if not fo:FindFirstChild(n) then local a=Instance.new("Animation") a.Name=n a.Parent=fo end end
 game:GetService("ChangeHistoryService"):SetWaypoint("Creature player reaction") return "ok"
