@@ -1,4 +1,4 @@
--- Builds the "Sting", "Swipe" and "Slam" attacks in ServerStorage.RBX_ANIMSAVES.Creature. Run in Studio, in edit mode.
+-- Builds the attacks ("Sting", "Swipe", "Slam") and the wall moves ("Climb", "Corner", "Leap", "Pounce") in ServerStorage.RBX_ANIMSAVES.Creature. Run in Studio, in edit mode.
 local m=workspace.Creature local rp=m.RootPart local V=Vector3.new local rot=CFrame.fromAxisAngle local rad=math.rad
 -- invisible part that follows the claw; the player is welded to it.
 -- "Garra" (claw) must keep its name: the published animation finds the part by it
@@ -38,28 +38,31 @@ local function rawB(t) t=math.clamp(t,0,LEN) for i=2,#BK do if t<=BK[i][1] then 
 local function smooth(t) local w,F,G,d=0,0,Vector3.zero,Vector3.zero for i=-3,3 do local q=math.exp(-i*i/4.5) local a,b,c=rawG(t+i*.009) w+=q G+=a*q d+=b*q F+=c*q end return G/w,d.Unit,F/w end
 local function smoothB(t) local o={0,0,0,0,0,0,0} local w=0 for i=-3,3 do local q=math.exp(-i*i/4.5) w+=q for c,v in rawB(t+i*.018) do o[c]+=v*q end end for c=1,7 do o[c]/=w end return o end
 local report={}
-local function build(name,clawKeys,bodyKeys,marks) K,BK=clawKeys,bodyKeys LEN=K[#K][1]
-local ks=Instance.new("KeyframeSequence") ks.Name=name ks.Loop=false ks.Priority=Enum.AnimationPriority.Action
-local th=table.create(16,0) local worst,wleg,low=0,0,99 local FPS=30 local N=math.floor(LEN*FPS+.5) local prevUp=V(0,1,0) local maxstep=0
-for f=0,N do local t=f/FPS local B=smoothB(t) local s=math.min(1,t/.15,(LEN-t)/.2) if f==0 or f==N then B={0,0,0,0,0,0,0} end
+-- optional last argument, for clips that do not start and end in the rest pose with planted feet:
+--   feet(name,t) = foot target; claw(t), body(t) = replace the keys; loop; priority
+local function build(name,clawKeys,bodyKeys,marks,opt) opt=opt or {} local free=opt.feet~=nil K,BK=clawKeys,bodyKeys LEN=K[#K][1]
+local ks=Instance.new("KeyframeSequence") ks.Name=name ks.Loop=opt.loop==true ks.Priority=opt.priority or Enum.AnimationPriority.Action
+local th=table.create(16,0)  local worst,wleg,low,wat,bend=0,0,99,"-",0 local FPS=30 local N=math.floor(LEN*FPS+.5) local prevUp=V(0,1,0) local maxstep=0
+for f=opt.loop and -N or 0,N do local t=(f<0 and f+N or f)/FPS local B=opt.body and opt.body(t) or smoothB(t) local s=opt.loop and 0 or math.min(1,t/.15,(LEN-t)/.2) if (f==0 or f==N) and not free then B={0,0,0,0,0,0,0} end
  local q={} local loc=V(0,B[1],B[2]) q.Hips=CFrame.Angles(0,rad(B[4])*.5,0)*CFrame.Angles(rad(B[3])*.6,0,0) q.Spine=CFrame.Angles(rad(B[3])*.25,rad(B[4])*.3,0) q.Chest=CFrame.Angles(rad(B[3])*.15,rad(B[4])*.4,0)
  q.Head=CFrame.Angles(rad(B[5]),0,0) q.Jaw=CFrame.Angles(-rad(B[6]),0,0)
  local tr=math.sin(t*11)*2*s for sd,o in {R=1,L=-1} do q["Arm"..sd.."_Upper"]=CFrame.Angles(rad(B[7]+tr*o),0,0) q["Arm"..sd.."_Fore"]=CFrame.Angles(rad(B[7]*.8-tr*o),0,0) end q.ArmL_Hand=CFrame.Angles(rad(B[7]*.5),0,0)
  local G,P={Root=CFrame.identity},{Root=head.Root} for _,b in {"Hips","Spine","Chest"} do local p=par[b] P[b]=P[p]+G[p]*(head[b]-head[p])+(b=="Hips" and loc or Vector3.zero) G[b]=G[p]*q[b] end
  for _,c in LEGS do local d={{1,V(1,0,0),1},{1,V(0,1,0),1}} for i=1,#c do table.insert(d,{i,HINGE,i==#c and .12 or 1}) end local p=par[c[1]] local n=c[#c]
-  local Q,e=solve(c,d,G[p],P[p]+G[p]*(head[c[1]]-head[p]),{tail[n]-head[n]},{tail[n]},table.create(#d,0),22,.3,1e-3) wleg=math.max(wleg,e) for i,b in c do q[b]=Q[i] end end
- local gp,gd,flat=smooth(t) if f==0 or f==N then for _,b in TAIL do q[b]=CFrame.identity end gp,gd=restG,restDir else
-  local old=table.clone(th) local Q,e=solve(TAIL,tdof,G.Hips,P.Hips+G.Hips*(head.Tail1-head.Hips),{restDir*GRIP,restDir*(GRIP-3)},{gp,gp-gd*3},th,f<3 and 60 or 26,.06,2e-3) worst=math.max(worst,e)
-  for d=1,16 do maxstep=math.max(maxstep,math.deg(math.abs(th[d]-old[d]))) end for i,b in TAIL do q[b]=Q[i] end end
+  local Q,e=solve(c,d,G[p],P[p]+G[p]*(head[c[1]]-head[p]),{tail[n]-head[n]},{free and opt.feet(n,t) or tail[n]},table.create(#d,0),22,.3,1e-3) if f>=0 and e>wleg then wleg=e wat=("%s at %.2f"):format(n,t) end for i,b in c do q[b]=Q[i] end end
+ local gp,gd,flat if opt.claw then gp,gd=opt.claw(t) flat=0 else gp,gd,flat=smooth(t) end if (f==0 or f==N) and not free then for _,b in TAIL do q[b]=CFrame.identity end gp,gd=restG,restDir else
+  local old=table.clone(th) local Q,e=solve(TAIL,tdof,G.Hips,P.Hips+G.Hips*(head.Tail1-head.Hips),{restDir*GRIP,restDir*(GRIP-3)},{gp,gp-gd*3},th,(f<3 or free) and 60 or 26,.06,2e-3) if f>=0 then worst=math.max(worst,e) end
+  if f>0 then for d=1,16 do maxstep=math.max(maxstep,math.deg(math.abs(th[d]-old[d]))) end end for i,b in TAIL do q[b]=Q[i] end if f>=0 then local G,a,sum=G.Hips,nil,0 for i,b in TAIL do G*=Q[i] local u=G*(i<#TAIL and (head[TAIL[i+1]]-head[b]).Unit or restDir) if a then sum+=math.deg(math.acos(math.clamp(a:Dot(u),-1,1))) end a=u end bend=math.max(bend,sum) end end
  -- the held body lags behind the acceleration, like a hanging weight
- local a0,a1,a2=smooth(t-.05),smooth(t),smooth(t+.05) local acc=(a2-a1*2+a0)/.0025 if acc.Magnitude>260 then acc=acc.Unit*260 end local up=prevUp:Lerp((V(0,170,0)+acc).Unit,.35).Unit prevUp=up
+ local a0,a1,a2=gp,gp,gp if not opt.claw then a0,a2=smooth(t-.05),smooth(t+.05) end local acc=(a2-a1*2+a0)/.0025 if acc.Magnitude>260 then acc=acc.Unit*260 end local up=prevUp:Lerp((V(0,170,0)+acc).Unit,.35).Unit prevUp=up
  up=up:Lerp(V(0,0,-1),flat).Unit local ref=V(0,0,-1):Lerp(V(0,-1,0),flat) local z=(ref-up*up:Dot(ref)).Unit local gc=CFrame.fromMatrix(gp,up:Cross(z),up,z) low=math.min(low,gp.Y)
- local kf=Instance.new("Keyframe") kf.Time=t
+ if f<0 then continue end -- loops run once before recording, so the ends match
+ local kf=Instance.new("Keyframe") kf.Time=f/FPS
  local function pose(b,parent) local p=Instance.new("Pose") p.Name=b.Name local r=rest[b.Name] if q[b.Name] then p.CFrame=r:Inverse()*q[b.Name]*r+((b.Name=="Hips") and r:Inverse()*loc or Vector3.zero) end for _,c in b:GetChildren() do if c:IsA("Bone") then pose(c,p) end end p.Parent=parent end
  local top=Instance.new("Pose") top.Name="RootPart" top.Weight=0 pose(bones.Root,top) local gpz=Instance.new("Pose") gpz.Name="Garra" gpz.CFrame=gc gpz.Parent=top top.Parent=kf kf.Parent=ks if f%3==0 then task.wait() end end
 local fo=game.ServerStorage.RBX_ANIMSAVES.Creature local old=fo:FindFirstChild(name) if old then old:Destroy() end for k,v in marks do ks:SetAttribute(k,v) end ks.Parent=fo
 if not m.Animations:FindFirstChild(name) then local a=Instance.new("Animation") a.Name=name a.Parent=m.Animations end
-table.insert(report,("%s: tail error %.3f legs %.4f max step %.0f deg/frame claw min Y %.1f"):format(name,worst,wleg,maxstep,low)) end
+table.insert(report,("%s: tail error %.3f legs %.4f (%s) max step %.0f deg/frame claw min Y %.1f tail bend %.0f deg"):format(name,worst,wleg,wat,maxstep,low,bend)) end
 -- claw keys: time, position, stinger direction, easing on arrival, body flat (0-1)
 -- body keys: time, y, z (backwards), pitch, yaw, head, jaw, arms
 -- Sting: grabs, lifts, stings and throws
@@ -71,5 +74,40 @@ build("Swipe",{{0,restG,restDir,"io"},{.5,V(14,20,5),V(.5,-.3,-.8),"out"},{.74,V
 -- Slam: rears up with the tail straight above it, grabs, lifts high and beats the body on the ground twice
 build("Slam",{{0,restG,restDir,"io"},{.5,V(0,32,5),V(0,.8,-.6),"out"},{.7,V(0,3.2,-10),V(0,-.6,-.8),"in"},{.85,V(0,2.9,-10.4),V(0,-.6,-.8),"out"},{1.4,V(0,27,-6),V(0,.1,-1),"io"},{1.55,V(0,27.8,-5),V(0,.15,-1),"io"},{1.75,V(0,1.2,-14),V(0,-.8,-.6),"in",1},{1.9,V(0,1.2,-14),V(0,-.8,-.6),"io",1},{2.35,V(2,23,-9),V(.1,0,-1),"io",.35},{2.45,V(2,23.6,-8.5),V(.1,0,-1),"io",.35},{2.63,V(-1,1.2,-13.5),V(-.1,-.8,-.6),"in",1},{2.85,V(-1,1.6,-13.4),V(-.1,-.8,-.6),"io",1},{3.6,restG,restDir,"io"}},
 {{0,0,0,0,0,0,0,0},{.5,.5,1.8,12,0,4,14,30},{.7,-.4,-1.6,-4,0,14,16,25},{.85,-.5,-1.3,-5,0,10,12,22},{1.5,.4,1,12,0,2,14,16},{1.75,-.8,-1.4,-8,0,16,22,28},{1.95,-.6,-1.1,-6,0,14,10,20},{2.4,.3,.8,10,-4,4,10,14},{2.63,-.8,-1.4,-8,2,16,22,28},{2.9,-.5,-1,-5,2,16,12,18},{3.6,0,0,0,0,0,0,0}},{Grab=.7,Slam=1.75,SecondSlam=2.63})
+-- WALL MOVES. Tripod gait: front and rear legs of one side move with the middle leg of the other
+local GROUP={RearR_Foot=0,FrontR_Claw=0,MidL_Foot=0,RearL_Foot=.5,FrontL_Claw=.5,MidR_Foot=.5}
+local function sm(x) x=math.clamp(x,0,1) return x*x*(3-2*x) end
+local TAU=2*math.pi
+local NARROW=V(.88,1,1)
+local CARRY,CARRYDIR=V(-2,23,-2),V(0,-.3,-1) -- tail arched over the back, clear of the floor behind it
+-- Climb: body close to the wall, tail arched over it. 12 studs/s
+local CT,CV,DUTY=.8,12,.6
+build("Climb",{{0,CARRY,CARRYDIR,"io"},{CT,CARRY,CARRYDIR,"io"}},nil,{Speed=CV},{loop=true,priority=Enum.AnimationPriority.Movement,
+ claw=function(t) local a=TAU*t/CT return CARRY+V(2.5*math.sin(a),.6*math.sin(2*a),0),V(.12*math.cos(a),-.3,-1).Unit end,
+ body=function(t) local a=TAU*t/CT return {-2.6+.25*math.cos(2*a),0,8,3*math.sin(a),4+3*math.sin(2*a),4+3*math.sin(a),6*math.sin(a+1)} end,
+ feet=function(n,t) local p=(t/CT+GROUP[n])%1 local reach=CV*CT*DUTY/2 local z,y
+  if p<DUTY then z=-reach+2*reach*p/DUTY y=0 else local x=(p-DUTY)/(1-DUTY) z=reach-2*reach*sm(x) y=2.6*math.sin(math.pi*x) end return tail[n]*NARROW+V(0,y,z) end})
+-- Corner: from one surface to the one in front of it, along an arc of radius CORNER. The feet hold real points on both
+local CORNER,CORNERT,STEPS=10,2,3
+build("Corner",{{0,restG,restDir,"io"},{CORNERT,restG,restDir,"io"}},nil,{Radius=CORNER},{
+ claw=function(t) local x=sm(t/CORNERT) return V(-4+4*x,18+8*x+5*math.sin(math.pi*x),1-7*x),V(0,-.4,-1).Unit end,
+ body=function(t) local x=t/CORNERT return {-2-2.2*math.sin(math.pi*x),0,6,3*math.sin(TAU*x*STEPS),4+8*math.sin(math.pi*x),6,8*math.sin(TAU*x*2)} end,
+ feet=function(n,t) local x=t/CORNERT local a=x*math.pi/2 local p=x*STEPS+GROUP[n] local k=math.floor(p) local fr=p-k
+  local function hold(i) return -tail[n].Z+2*CORNER*math.clamp((i+.3-GROUP[n])/STEPS,0,1) end
+  local lift=fr>DUTY and (fr-DUTY)/(1-DUTY) or 0 local d=hold(k)+(hold(k+1)-hold(k))*sm(lift)
+  local away,h=d<CORNER and CORNER-d or 0,d<CORNER and 0 or d-CORNER
+  local ra,rh=away-CORNER*(1-math.sin(a)),h-CORNER*(1-math.cos(a)) local c,q=math.cos(a),math.sin(a)
+  return V(tail[n].X*.88,ra*q+rh*c+2.4*math.sin(math.pi*lift),-(-ra*c+rh*q)) end})
+-- jumps: crouch, take off at .5, land at 1.2. The script moves the root through the air and stretches that part
+-- foot keys: time, width, y, z
+-- the middle legs are short: they leave the ground first instead of stretching
+local function footKeys(front,back,mid) return function(n,t) local ks=n:find("Front") and front or n:find("Mid") and mid or back
+  for i=2,#ks do if t<=ks[i][1]+1e-4 then local a,b=ks[i-1],ks[i] local x=sm((t-a[1])/(b[1]-a[1])) return tail[n]*V(a[2]+(b[2]-a[2])*x,1,1)+V(0,a[3]+(b[3]-a[3])*x,a[4]+(b[4]-a[4])*x) end end end end
+build("Leap",{{0,CARRY,CARRYDIR,"io"},{.4,V(-2,25,3),V(0,.1,-1),"io"},{.85,V(-1,22,12),V(0,.4,-.9),"io"},{1.28,V(-2,20,-8),V(0,-.7,-.7),"io"},{1.7,CARRY,CARRYDIR,"io"}},
+{{0,-2.6,0,8,0,4,4,0},{.38,-4.2,2.4,5,0,8,2,-12},{.5,.6,-2,10,0,0,10,20},{.8,0,-.5,4,0,-4,12,26},{1.12,.4,0,6,0,2,14,28},{1.32,-4,-.8,4,0,10,6,6},{1.7,-2.6,0,8,0,4,4,0}},{TakeOff=.5,Land=1.2},
+{feet=footKeys({{0,.88,0,0},{.24,.88,0,0},{.5,.85,4,-4},{.8,.8,5,-7},{1.05,.95,2,-5},{1.2,1,0,-2},{1.45,1,0,-2},{1.7,.88,0,0}},{{0,.88,0,0},{.38,.88,0,0},{.5,.85,-2.4,2.5},{.8,.62,2.5,6},{1.05,.85,1,2},{1.2,1,0,0},{1.45,1,0,0},{1.7,.88,0,0}},{{0,.88,0,0},{.38,.88,0,0},{.5,.85,1.6,-1},{.8,.75,3.2,1},{1.05,.9,1.6,0},{1.2,1,0,0},{1.45,1,0,0},{1.7,.88,0,0}})})
+build("Pounce",{{0,restG,restDir,"io"},{.4,V(-1,28,8),V(0,.3,-.95),"io"},{.85,V(0,27,3),V(0,-.1,-1),"io"},{1.22,V(0,19,-7),V(0,-.6,-.8),"in"},{1.45,V(0,17,-7),V(0,-.6,-.8),"io"},{2.2,restG,restDir,"io"}},
+{{0,-1.5,0,5,0,2,4,0},{.38,-4,2.6,6,0,-4,4,-14},{.5,.8,-2,14,0,-8,16,30},{.85,.6,0,14,0,-10,22,36},{1.12,.4,-1,4,0,4,24,30},{1.3,-3.4,-1.8,-8,0,16,14,14},{1.6,-2.8,-1.4,-6,0,12,10,18},{2.2,0,0,0,0,0,0,0}},{TakeOff=.5,Land=1.2},
+{feet=footKeys({{0,.95,0,0},{.24,.95,0,0},{.5,.85,5,-4},{.85,.9,9,-6},{1.05,.85,7,-7},{1.2,.75,0,-6.5},{1.7,.75,0,-6.5},{1.95,.9,1.8,-3},{2.2,1,0,0}},{{0,.95,0,0},{.38,.95,0,0},{.5,.85,-2.4,2.5},{.85,.62,2.5,6},{1.05,.85,1,2},{1.2,1,0,0},{2.2,1,0,0}},{{0,.95,0,0},{.38,.95,0,0},{.5,.85,1.8,-1},{.85,.75,3.6,1},{1.05,.9,1.6,0},{1.2,1,0,0},{2.2,1,0,0}})})
 game:GetService("ChangeHistoryService"):SetWaypoint("Creature attacks")
 return table.concat(report,"\n")
