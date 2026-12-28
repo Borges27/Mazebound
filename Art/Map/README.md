@@ -5,7 +5,8 @@
 | `studio/blockout.luau` | builds the Glade, its doors and the maze in `workspace.Map`, and the ground of the Glade in Terrain |
 | `src/textures.py` | makes the wall, door, bark, timber and leaf textures |
 | `src/ivy.py`, `src/leaves.py` | render the ivy cards and the leaf sheet in Blender 4.4 |
-| `src/trees.py`, `src/homestead.py` | build the trees, the bush and the Homestead in Blender 4.4 (`src/shape.py` is shared) |
+| `src/trees.py`, `src/homestead.py`, `src/buildings.py` | build the trees, the bush, the Homestead and the other buildings in Blender 4.4 |
+| `src/shape.py`, `src/carpentry.py` | shared by them: meshes, and walls, roofs, doors and furniture of rough timber |
 | `models/` | the exported models, geometry only |
 | `textures/` | the finished images |
 | `out/` | intermediates, local only (not in git) |
@@ -22,8 +23,8 @@ Until an image has its id, the script leaves it out and uses Roblox's own concre
 
 ## Rebuilding the models
 
-1. `blender -b --factory-startup --python src/trees.py` and the same with `src/homestead.py`; add `-- preview` (for the Homestead `-- preview front`, `stairs`, `inside` or `upper`) to render them in `out/`
+1. `blender -b --factory-startup --python src/trees.py` and the same with `src/homestead.py` and `src/buildings.py`; add `-- preview` (for the Homestead `-- preview front`, `stairs`, `inside` or `upper`; for the others `-- preview Kitchen front`, `inside` or `other`) to render them in `out/`
 2. Upload the `.glb` files as Models of the group, insert them once to read each `MeshId`, and delete the inserted copies
 3. Put the ids, and the sizes and centres the scripts print, in `SHAPES` in `studio/blockout.luau`
 
-`homestead.py` also writes the solid boxes of the Homestead into `studio/blockout.luau`. The models themselves have no collisions.
+`homestead.py` and `buildings.py` also write the solid boxes of their buildings into `studio/blockout.luau`. The models themselves have no collisions.

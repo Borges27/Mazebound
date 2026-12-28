@@ -1,4 +1,4 @@
-"""Shared by trees.py and homestead.py: builds meshes in Roblox axes (x right, y up, front = -z), one stud per unit."""
+"""Builds meshes in Roblox axes (x right, y up, front = -z), one stud per unit."""
 import json, math, random
 from pathlib import Path
 import bpy
@@ -7,6 +7,7 @@ from mathutils import Matrix, Vector
 ART = Path(__file__).resolve().parent.parent
 BOARD, STRIPS = 16, 8 # the timber sheet is 16 studs long and holds 8 strips
 END, ROPE = 6, 7
+PLAIN = {"cloth": (0.33, 0.29, 0.22, 1), "straw": (0.42, 0.31, 0.11, 1)} # no image: a material of Roblox
 V = Vector
 
 def at(x=0, y=0, z=0, turn=0, pitch=0, roll=0):
@@ -118,6 +119,9 @@ def material(name):
     m = bpy.data.materials.new(name); m.use_nodes = True
     nodes, links = m.node_tree.nodes, m.node_tree.links
     b = nodes["Principled BSDF"]; b.inputs["Roughness"].default_value = 0.95
+    if name in PLAIN:
+        b.inputs["Base Color"].default_value = PLAIN[name]
+        return m
     t = nodes.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(str(ART / "textures" / f"{name}{'' if name == 'leaves' else '_color'}.png"))
     links.new(t.outputs["Color"], b.inputs["Base Color"])
     if name == "leaves": links.new(t.outputs["Alpha"], b.inputs["Alpha"])
@@ -135,7 +139,7 @@ def export(name, objects):
     for o in objects:
         print("MESH", o.name, "tris", sum(len(p.vertices) - 2 for p in o.data.polygons), "size", list(o["size"]), "centre", list(o["centre"]))
 
-def preview(name, views, res=(1100, 700), samples=24):
+def preview(name, views, res=(1100, 700), samples=24, lamp=None):
     """views: (camera, target) in Roblox axes. Objects must stand where they belong"""
     scene = bpy.context.scene
     blend = lambda p: V((p[0], -p[2], p[1]))
@@ -145,6 +149,9 @@ def preview(name, views, res=(1100, 700), samples=24):
     world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.55, 0.7, 1, 1); world.node_tree.nodes["Background"].inputs["Strength"].default_value = 0.8
     bpy.ops.mesh.primitive_plane_add(size=600); g = bpy.data.materials.new("Ground"); g.diffuse_color = (0.1, 0.12, 0.05, 1); g.use_nodes = True
     g.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.09, 0.11, 0.045, 1); bpy.context.object.data.materials.append(g)
+    if lamp:
+        light = bpy.data.lights.new("Lamp", "POINT"); light.energy = 9000; light.shadow_soft_size = 1
+        lo = bpy.data.objects.new("Lamp", light); lo.location = blend(lamp); scene.collection.objects.link(lo)
     cam = bpy.data.cameras.new("Cam"); cam.angle = math.radians(70); co = bpy.data.objects.new("Cam", cam); scene.collection.objects.link(co); scene.camera = co
     r = scene.render; r.engine = "CYCLES"; scene.cycles.samples = samples; scene.cycles.max_bounces = 3; scene.cycles.transparent_max_bounces = 24; scene.view_settings.view_transform = "Standard"
     scene.cycles.use_denoising = True; r.resolution_x, r.resolution_y = res
