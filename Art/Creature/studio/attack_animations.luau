@@ -1,4 +1,4 @@
--- Builds the attacks ("Sting", "Swipe", "Slam") and the wall moves ("Climb", "Corner", "Leap", "Pounce") in ServerStorage.RBX_ANIMSAVES.Creature. Run in Studio, in edit mode.
+-- Builds the attacks ("Sting", "Swipe", "Slam") the wall moves ("Climb", "Corner", "Leap", "Pounce") and "Idle" in ServerStorage.RBX_ANIMSAVES.Creature. Run in Studio, in edit mode.
 local m=workspace.Creature local rp=m.RootPart local V=Vector3.new local rot=CFrame.fromAxisAngle local rad=math.rad
 -- invisible part that follows the claw; the player is welded to it.
 -- "Garra" (claw) must keep its name: the published animation finds the part by it
@@ -40,6 +40,7 @@ local function smoothB(t) local o={0,0,0,0,0,0,0} local w=0 for i=-3,3 do local 
 local report={}
 -- optional last argument, for clips that do not start and end in the rest pose with planted feet:
 --   feet(name,t) = foot target; claw(t), body(t) = replace the keys; loop; priority
+--   tail(i,t) = pitch and yaw (degrees) of each tail bone from the rest pose, instead of reaching for a claw target
 local function build(name,clawKeys,bodyKeys,marks,opt) opt=opt or {} local free=opt.feet~=nil K,BK=clawKeys,bodyKeys LEN=K[#K][1]
 local ks=Instance.new("KeyframeSequence") ks.Name=name ks.Loop=opt.loop==true ks.Priority=opt.priority or Enum.AnimationPriority.Action
 local th=table.create(16,0)  local worst,wleg,low,wat,bend=0,0,99,"-",0 local FPS=30 local N=math.floor(LEN*FPS+.5) local prevUp=V(0,1,0) local maxstep=0
@@ -50,11 +51,12 @@ for f=opt.loop and -N or 0,N do local t=(f<0 and f+N or f)/FPS local B=opt.body 
  local G,P={Root=CFrame.identity},{Root=head.Root} for _,b in {"Hips","Spine","Chest"} do local p=par[b] P[b]=P[p]+G[p]*(head[b]-head[p])+(b=="Hips" and loc or Vector3.zero) G[b]=G[p]*q[b] end
  for _,c in LEGS do local d={{1,V(1,0,0),1},{1,V(0,1,0),1}} for i=1,#c do table.insert(d,{i,HINGE,i==#c and .12 or 1}) end local p=par[c[1]] local n=c[#c]
   local Q,e=solve(c,d,G[p],P[p]+G[p]*(head[c[1]]-head[p]),{tail[n]-head[n]},{free and opt.feet(n,t) or tail[n]},table.create(#d,0),22,.3,1e-3) if f>=0 and e>wleg then wleg=e wat=("%s at %.2f"):format(n,t) end for i,b in c do q[b]=Q[i] end end
- local gp,gd,flat if opt.claw then gp,gd=opt.claw(t) flat=0 else gp,gd,flat=smooth(t) end if (f==0 or f==N) and not free then for _,b in TAIL do q[b]=CFrame.identity end gp,gd=restG,restDir else
+ local gp,gd,flat if opt.claw then gp,gd=opt.claw(t) flat=0 else gp,gd,flat=smooth(t) end if opt.tail then local G,p,last=G.Hips,P.Hips,"Hips" for i,b in TAIL do local x,y=opt.tail(i,t) q[b]=CFrame.Angles(rad(x),rad(y),0) p+=G*(head[b]-head[last]) G*=q[b] last=b end gp,gd=p+G*restDir*GRIP,G*restDir
+ elseif (f==0 or f==N) and not free then for _,b in TAIL do q[b]=CFrame.identity end gp,gd=restG,restDir else
   local old=table.clone(th) local Q,e=solve(TAIL,tdof,G.Hips,P.Hips+G.Hips*(head.Tail1-head.Hips),{restDir*GRIP,restDir*(GRIP-3)},{gp,gp-gd*3},th,(f<3 or free) and 60 or 26,.06,2e-3) if f>=0 then worst=math.max(worst,e) end
   if f>0 then for d=1,16 do maxstep=math.max(maxstep,math.deg(math.abs(th[d]-old[d]))) end end for i,b in TAIL do q[b]=Q[i] end if f>=0 then local G,a,sum=G.Hips,nil,0 for i,b in TAIL do G*=Q[i] local u=G*(i<#TAIL and (head[TAIL[i+1]]-head[b]).Unit or restDir) if a then sum+=math.deg(math.acos(math.clamp(a:Dot(u),-1,1))) end a=u end bend=math.max(bend,sum) end end
  -- the held body lags behind the acceleration, like a hanging weight
- local a0,a1,a2=gp,gp,gp if not opt.claw then a0,a2=smooth(t-.05),smooth(t+.05) end local acc=(a2-a1*2+a0)/.0025 if acc.Magnitude>260 then acc=acc.Unit*260 end local up=prevUp:Lerp((V(0,170,0)+acc).Unit,.35).Unit prevUp=up
+ local a0,a1,a2=gp,gp,gp if not opt.claw and not opt.tail then a0,a2=smooth(t-.05),smooth(t+.05) end local acc=(a2-a1*2+a0)/.0025 if acc.Magnitude>260 then acc=acc.Unit*260 end local up=prevUp:Lerp((V(0,170,0)+acc).Unit,.35).Unit prevUp=up
  up=up:Lerp(V(0,0,-1),flat).Unit local ref=V(0,0,-1):Lerp(V(0,-1,0),flat) local z=(ref-up*up:Dot(ref)).Unit local gc=CFrame.fromMatrix(gp,up:Cross(z),up,z) low=math.min(low,gp.Y)
  if f<0 then continue end -- loops run once before recording, so the ends match
  local kf=Instance.new("Keyframe") kf.Time=f/FPS
@@ -109,5 +111,22 @@ build("Leap",{{0,CARRY,CARRYDIR,"io"},{.4,V(-2,25,3),V(0,.1,-1),"io"},{.85,V(-1,
 build("Pounce",{{0,restG,restDir,"io"},{.4,V(-1,28,8),V(0,.3,-.95),"io"},{.85,V(0,27,3),V(0,-.1,-1),"io"},{1.22,V(0,19,-7),V(0,-.6,-.8),"in"},{1.45,V(0,17,-7),V(0,-.6,-.8),"io"},{2.2,restG,restDir,"io"}},
 {{0,-1.5,0,5,0,2,4,0},{.38,-4,2.6,6,0,-4,4,-14},{.5,.8,-2,14,0,-8,16,30},{.85,.6,0,14,0,-10,22,36},{1.12,.4,-1,4,0,4,24,30},{1.3,-3.4,-1.8,-8,0,16,14,14},{1.6,-2.8,-1.4,-6,0,12,10,18},{2.2,0,0,0,0,0,0,0}},{TakeOff=.5,Land=1.2},
 {feet=footKeys({{0,.95,0,0},{.24,.95,0,0},{.5,.85,5,-4},{.85,.9,9,-6},{1.05,.85,7,-7},{1.2,.75,0,-6.5},{1.7,.75,0,-6.5},{1.95,.9,1.8,-3},{2.2,1,0,0}},{{0,.95,0,0},{.38,.95,0,0},{.5,.85,-2.4,2.5},{.85,.62,2.5,6},{1.05,.85,1,2},{1.2,1,0,0},{2.2,1,0,0}},{{0,.95,0,0},{.38,.95,0,0},{.5,.85,1.8,-1},{.85,.75,3.6,1},{1.05,.9,1.6,0},{1.2,1,0,0},{2.2,1,0,0}})})
+-- Idle: waits like a scorpion, planted and alert. Breathing and a slow tail sway never stop; on top of them, single
+-- events at uneven times: a front leg feels the ground, a middle leg shifts, the stinger twitches, the jaw snaps
+local IT=9
+local function bump(t,from,to) return t>from and t<to and math.sin(math.pi*(t-from)/(to-from))^2 or 0 end
+local function hold(t,a,b,c,d) return sm((t-a)/(b-a))*(1-sm((t-c)/(d-c))) end
+build("Idle",{{0,restG,restDir,"io"},{IT,restG,restDir,"io"}},nil,{},{loop=true,priority=Enum.AnimationPriority.Idle,
+ -- a slow wave runs from the base of the tail to the stinger; when it tenses, the base draws back and the tip curls
+ tail=function(i,t) local a=TAU*t/IT local w=.6+.1*i local coil=hold(t,5.3,5.9,6.3,7.6) local jerk=bump(t,5.95,6.13)-.5*bump(t,6.1,6.32)
+  local tip=math.max(0,i-4)/4
+  return w*(1.3*math.sin(a-.5*i)+.6*math.sin(3*a-.6*i+1))+coil*(1.8-6.5*tip)+jerk*9*tip,w*(2.1*math.sin(a-.45*i+.7)+.7*math.sin(2*a-.6*i)) end,
+ body=function(t) local a=TAU*t/IT local breath=math.sin(3*a) local look=hold(t,1.1,1.9,3.2,4.4) local tense=hold(t,5.3,5.8,6.4,7.4)
+  return {-.45+.16*breath-.35*tense,.25*math.sin(a+.8)+.3*tense,1+.7*breath+1.2*tense,2.2*math.sin(a)+4*look,1.5*math.sin(3*a-.7)+4*look-2*tense,
+   3+1.5*math.sin(3*a-.4)+9*bump(t,3.05,3.3)+7*bump(t,3.4,3.6)+5*tense,2.5*math.sin(2*a+1)+5*look-6*tense} end,
+ feet=function(n,t) local p=tail[n]
+  if n=="FrontL_Claw" then return p+V(0,2.2*hold(t,1.5,2,2.2,2.45)+.9*bump(t,2.5,2.8)+.7*bump(t,2.85,3.15),-1.3*hold(t,1.5,2.1,3.2,3.9))+V(0,.8*bump(t,3.2,3.9),0)
+  elseif n=="MidR_Foot" then return p+V(.5*hold(t,4.2,4.6,7.7,8.1),.9*bump(t,4.2,4.6)+.9*bump(t,7.7,8.1),0)
+  elseif n=="RearL_Foot" then return p+V(0,1*bump(t,6.9,7.35)+.8*bump(t,8.2,8.6),.7*hold(t,6.9,7.35,8.2,8.6)) end return p end})
 game:GetService("ChangeHistoryService"):SetWaypoint("Creature attacks")
 return table.concat(report,"\n")

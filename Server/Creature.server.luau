@@ -38,6 +38,16 @@ end
 local walk, walkSpeed = load("Walk")
 local run, runSpeed = load("Run")
 
+-- standing still; without it published it just freezes in the rest pose
+local idle: AnimationTrack? = nil
+local idleClip = clips:FindFirstChild("Idle")
+if idleClip and idleClip:IsA("Animation") and idleClip.AnimationId ~= "" then
+	local track = animator:LoadAnimation(idleClip)
+	track.Looped = true
+	track.Priority = Enum.AnimationPriority.Idle
+	idle = track
+end
+
 -- wall moves need all of these; without them it stays on the ground
 local canClimb = true
 for _, name in { "Climb", "Corner", "Leap", "Pounce" } do
@@ -97,6 +107,7 @@ local current: AnimationTrack? = nil
 local prey: Player? = nil
 local lastSeen = 0
 local waiting = false
+local restUntil = 0 -- stands still until then while it wanders
 
 local up = Vector3.yAxis -- normal of the surface it stands on
 local heading = look -- where it faces while on a wall
@@ -133,11 +144,12 @@ local function play(track: AnimationTrack?)
 	if track == current then
 		return
 	end
+	local fade = if idle and (track == idle or current == idle) then 0.4 else 0.25 -- settles and sets off with weight
 	if current then
-		current:Stop(0.25)
+		current:Stop(fade)
 	end
 	if track then
-		track:Play(0.25)
+		track:Play(fade)
 		track:AdjustSpeed(1)
 	end
 	current = track
@@ -195,6 +207,7 @@ local function updatePrey(): Vector3?
 		waiting = false
 		route:reset()
 		pickTarget()
+		restUntil = now + 3 -- stops to feel for them before it goes back to wandering
 	end
 	local best, bestDistance = nil :: Vector3?, setting("SightDistance", 60)
 	for _, player in Players:GetPlayers() do
@@ -833,6 +846,11 @@ RunService.Heartbeat:Connect(function(dt: number)
 		approach = nil
 	end
 
+	if not approach and not preyPoint and now < restUntil then
+		play(idle)
+		return
+	end
+
 	local goal = if approach then approach.spot else preyPoint or target
 	local toGoal = (goal - position) * HORIZONTAL
 	local distance = toGoal.Magnitude
@@ -863,6 +881,9 @@ RunService.Heartbeat:Connect(function(dt: number)
 	elseif distance < 16 then -- larger than the turning radius when running
 		route:reset()
 		pickTarget()
+		if random:NextNumber() < 0.6 then
+			restUntil = now + random:NextNumber(5, 12)
+		end
 		return
 	end
 	if not approach and not waiting and not (if preyPoint then seen and (gap < RESUME_DISTANCE or clearWay(goal)) else clearWay(goal)) then
@@ -896,7 +917,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 			task.spawn(attack, prey)
 			return
 		elseif not tooClose then
-			play(if aligned then nil else walk)
+			play(if aligned then idle else walk)
 			turn.CFrame = CFrame.Angles(0, yaw, 0)
 			return
 		end
@@ -912,7 +933,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 		if approach then
 			approach = nil
 		elseif preyPoint and not detour then
-			play(nil) -- waits facing the obstacle until it sees them again or gives up
+			play(idle) -- waits facing the obstacle until it sees them again or gives up
 		else
 			play(if running then run else walk)
 			if not detour and not route.searching then

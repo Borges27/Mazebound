@@ -8,7 +8,7 @@
 | `textures/` | baked 2048 textures |
 | `previews/` | renders and GIFs |
 | `src/` | scripts that generate everything in Blender 4.4 |
-| `studio/` | scripts that build the attacks, wall moves and player reactions in Roblox Studio |
+| `studio/` | scripts that build the attacks, wall moves, idle and player reactions in Roblox Studio |
 | `out/`, `ref/` | intermediates and references, local only (not in git) |
 
 The behaviour script is `Server/Creature.server.luau`, at the root of the repository.
