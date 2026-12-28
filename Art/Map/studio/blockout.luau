@@ -485,11 +485,39 @@ local function gable(parent: Instance, frame: CFrame, w: number, h: number, d: n
 		part(parent, "Roof", V(w, h, d / 2), frame * CFrame.Angles(0, s * math.pi, 0) * CFrame.new(0, h / 2, -d / 4), WOOD, shade(color, 0.2), "WedgePart")
 	end
 end
+-- LIGHTS for the night. Client/Daylight lights and dims whatever has the tag NightLight; Glow is the full brightness
+local FLAME = Color3.fromRGB(255, 160, 84)
+local function glow(parent: BasePart, range: number, brightness: number, shadows: boolean)
+	local light = Instance.new("PointLight")
+	light.Range, light.Brightness, light.Color, light.Shadows = range, brightness, FLAME, shadows
+	light:SetAttribute("Glow", brightness)
+	light.Enabled = false
+	light.Parent = parent
+	parent:AddTag("NightLight")
+end
+local function lantern(parent: Instance, hook: CFrame, drop: number) -- an oil lamp on a rope, hung from hook
+	local at = hook * CFrame.new(0, -drop, 0)
+	local iron = Color3.fromRGB(52, 48, 44)
+	local glass = part(parent, "LanternGlass", V(0.75, 1, 0.75), at, Enum.Material.Glass, Color3.fromRGB(176, 122, 62))
+	glass:SetAttribute("Glass", true)
+	glow(glass, 34, 1.5, true)
+	local pieces = {
+		glass,
+		part(parent, "LanternCap", V(1.05, 0.3, 1.05), at * CFrame.new(0, 0.65, 0), Enum.Material.Metal, iron),
+		part(parent, "LanternBase", V(1.05, 0.25, 1.05), at * CFrame.new(0, -0.62, 0), Enum.Material.Metal, iron),
+		part(parent, "LanternRope", V(0.12, drop - 0.7, 0.12), at * CFrame.new(0, 0.7 + (drop - 0.7) / 2, 0), Enum.Material.Fabric, Color3.fromRGB(120, 102, 74)),
+	}
+	for _, p in pieces do
+		p.CanCollide, p.CastShadow = false, false
+	end
+end
+
 local function building(name: string, x: number, z: number, turn: number, size: Vector3, roof: number, doorWidth: number): (Model, CFrame)
 	local model = group(name, glade)
 	local frame = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(turn), 0)
 	shell(model, frame, size, doorWidth, WOOD, BROWN, true)
 	gable(model, frame * CFrame.new(0, size.Y, 0), size.X + 4, roof, size.Z + 5, Color3.fromRGB(82, 66, 48))
+	lantern(model, frame * CFrame.new(0, size.Y, 0), 2.6)
 	return model, frame
 end
 
@@ -636,6 +664,10 @@ for _, name in { "Home_Logs", "Home_Walls", "Home_Floors", "Home_Roofs", "Home_P
 	mesh(home, name, homeFrame, Vector3.one)
 end
 
+for _, hook in { V(-16, 12.6, -3), V(16, 12.6, -3), V(-4, 10.8, -30), V(-19, 26.8, 4), V(5, 26.8, 4) } do
+	lantern(home, homeFrame * CFrame.new(hook), 2.2)
+end
+
 -- the Slammer: a small cell with a barred front
 local slammer = group("Slammer", glade)
 local cell = CFrame.new(-84, 0, -168) * CFrame.Angles(0, math.rad(190), 0)
@@ -669,6 +701,11 @@ local mapRoom = group("MapRoom", glade)
 local mapFrame = CFrame.new(48, 0, 158) * CFrame.Angles(0, math.rad(8), 0)
 shell(mapRoom, mapFrame, V(40, 13, 28), 7, CONCRETE, GREY)
 part(mapRoom, "Roof", V(42, 2, 30), mapFrame * CFrame.new(0, 14, 0), CONCRETE, shade(GREY, 0.2))
+lantern(mapRoom, mapFrame * CFrame.new(0, 13, 0), 3)
+local mapLamp = mapRoom:FindFirstChild("LanternGlass") :: BasePart -- no windows: this one never goes out
+mapLamp:RemoveTag("NightLight")
+mapLamp.Material = Enum.Material.Neon;
+(mapLamp:FindFirstChildOfClass("PointLight") :: PointLight).Enabled = true
 
 -- Lookout: the only place that sees over the buildings
 local lookout = group("Lookout", glade)
@@ -775,7 +812,7 @@ local blocked, footprints = {}, {}
 for _, p in glade:GetDescendants() do
 	if p:IsA("BasePart") and not p:IsA("MeshPart") and p.Name ~= "Ivy" then
 		table.insert(blocked, p)
-		if p.Position.Y - p.Size.Y / 2 < 4 and not p:IsDescendantOf(blocks) then
+		if p.Position.Y - p.Size.Y / 2 < 4 and p.Name:sub(1, 7) ~= "Lantern" and not p:IsDescendantOf(blocks) then
 			table.insert(footprints, p)
 		end
 	end
@@ -935,6 +972,22 @@ for _ = 1, 400 do
 			table.insert(blocked, piece)
 		end
 	end
+end
+-- torches by the Box, along the ways to the doors and where the paths end
+local torches = group("Torches", glade)
+for i, t in { { -19, 19 }, { 19, -19 }, { 17, -118 }, { -30, -214 }, { -17, 112 }, { 30, 214 }, { -116, 18 }, { -214, 30 }, { 112, -18 }, { 214, -30 }, { -96, -106 }, { 106, 76 }, { 70, -92 }, { -140, 148 } } do
+	local foot = CFrame.new(t[1], groundAt(t[1], t[2]), t[2]) * CFrame.Angles(math.rad(ageing:NextNumber(-4, 4)), ageing:NextNumber(0, 6), math.rad(ageing:NextNumber(-4, 4)))
+	local post = part(torches, "Post", V(9, 0.55, 0.55), foot * CFrame.new(0, 3.2, 0) * CFrame.Angles(0, 0, math.pi / 2), Enum.Material.Wood, BROWN)
+	post.Shape = Enum.PartType.Cylinder
+	local head = part(torches, "Head", V(1.3, 0.95, 0.95), foot * CFrame.new(0, 7.9, 0) * CFrame.Angles(0, 0, math.pi / 2), Enum.Material.Fabric, Color3.fromRGB(44, 36, 30))
+	head.Shape = Enum.PartType.Cylinder
+	head.CastShadow = false
+	glow(head, 46, 2, i <= 2)
+	local flame = Instance.new("Fire")
+	flame.Size, flame.Heat, flame.Enabled = 3, 7, false
+	flame.Color, flame.SecondaryColor = Color3.fromRGB(255, 142, 58), Color3.fromRGB(120, 40, 20)
+	flame.Parent = head
+	table.insert(blocked, post)
 end
 local planted = {}
 local KINDS = { TreeA = V(25, 34, 25), TreeB = V(25, 34, 25), TreeC = V(26, 34, 26), Fruit = V(13, 14, 13), Old = V(48, 62, 48) } -- spread and height as modelled

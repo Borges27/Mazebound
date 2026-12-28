@@ -59,6 +59,10 @@ Each session follows a structured sequence of events.
 
 These durations are initial targets, not strict limits. Some activities can happen simultaneously, and the session may take longer if players encounter difficulties.
 
+### Time of Day
+
+The hour changes during the session. A session covers one day and the morning after: the Arrival is in the morning, the sun sets during the Alpha, the Breach and the Last Night are in the dark, and the Escape begins at first light. The hours of each phase are in `Shared/Daylight.luau` and are initial values.
+
 ---
 
 ## 3. Player Distribution
