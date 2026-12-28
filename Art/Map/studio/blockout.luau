@@ -48,6 +48,120 @@ local function part(parent: Instance, name: string, size: Vector3, cf: CFrame, m
 	return p
 end
 
+-- WALL AND DOOR FINISH. Images made by ../src and uploaded to the group that owns the game. Without its id an image is left out
+local IMAGES = {
+	concrete_color = "",
+	concrete_normal = "",
+	concrete_roughness = "",
+	steel_color = "",
+	steel_normal = "",
+	steel_roughness = "",
+	steel_metalness = "",
+	face_a = "",
+	face_b = "",
+	face_c = "",
+	post_a = "",
+	ivy_hang = "",
+	ivy_climb = "",
+	ivy_clump = "",
+}
+local ageing = Random.new(SEED + 1) -- its own numbers, so the finish never moves the layout
+local MaterialService = game:GetService("MaterialService")
+local function image(name: string): string
+	return if IMAGES[name] == "" then "" else `rbxassetid://{IMAGES[name]}`
+end
+local function variant(name: string, base: Enum.Material, source: string, studs: number)
+	if IMAGES[source .. "_color"] == "" then
+		return
+	end
+	local v = MaterialService:FindFirstChild(name) or Instance.new("MaterialVariant")
+	v.Name = name
+	v.BaseMaterial = base
+	v.StudsPerTile = studs
+	v.MaterialPattern = Enum.MaterialPattern.Organic
+	v.ColorMap = image(source .. "_color")
+	v.NormalMap = image(source .. "_normal")
+	v.RoughnessMap = image(source .. "_roughness")
+	if source == "steel" then
+		v.MetalnessMap = image("steel_metalness")
+	end
+	v.Parent = MaterialService
+end
+variant("MazeConcrete", CONCRETE, "concrete", 24)
+variant("MazeSteel", Enum.Material.CorrodedMetal, "steel", 14)
+
+local function finish(p: BasePart, name: string): BasePart
+	if MaterialService:FindFirstChild(name) then
+		p.MaterialVariant = name
+		local light = ageing:NextNumber(0.86, 1) -- the texture has the colour; this only sets one cast slab off from the next
+		p.Color = Color3.new(light, light, light * ageing:NextNumber(0.96, 1))
+	end
+	return p
+end
+local function decal(p: BasePart, face: Enum.NormalId, name: string, tint: Color3?)
+	if IMAGES[name] ~= "" then
+		local d = Instance.new("Decal")
+		d.Face = face
+		d.Texture = image(name)
+		d.Color3 = tint or Color3.new(1, 1, 1)
+		d.Parent = p
+	end
+end
+-- joints, holes, water runs and moss over a whole face
+local FACES = { "face_a", "face_b", "face_c" }
+local function age(p: BasePart, face: Enum.NormalId)
+	decal(p, face, FACES[ageing:NextInteger(1, 3)])
+end
+
+-- one card of leaves. frame is on the wall and looks out of it. Cards are children of the wall, so PivotTo on the wall takes them along
+local CARDS = { ivy_hang = Vector3.new(20, 32, 0.05), ivy_climb = Vector3.new(20, 32, 0.05), ivy_clump = Vector3.new(14, 14, 0.05) }
+local function card(wall: BasePart, frame: CFrame, name: string, scale: number, off: number)
+	local size = CARDS[name] * Vector3.new(scale, scale, 1)
+	local lean = CFrame.Angles(math.rad(ageing:NextNumber(0, 1.2)), 0, if name == "ivy_clump" then ageing:NextNumber(-0.5, 0.5) else 0)
+	local at = frame * CFrame.new(0, 0, -off)
+	if name == "ivy_hang" then -- held at the top, loose at the bottom
+		at *= CFrame.new(0, 0.6, 0) * lean * CFrame.new(0, -size.Y / 2, 0)
+	elseif name == "ivy_climb" then
+		at *= CFrame.new(0, size.Y / 2 - 0.6, 0)
+	else
+		at *= lean
+	end
+	local leaves = part(wall, "Ivy", size, at, Enum.Material.SmoothPlastic, Color3.new(1, 1, 1))
+	leaves.Transparency = 1
+	leaves.CanCollide, leaves.CanTouch, leaves.CanQuery, leaves.CastShadow = false, false, false, false
+	local dark = ageing:NextNumber(0.62, 0.85)
+	decal(leaves, Enum.NormalId.Front, name, Color3.new(dark * ageing:NextNumber(0.9, 1.05), dark, dark * 0.8))
+end
+-- frame: the foot of the face, in its middle, looking out. lush 0-1: how much of it the ivy has taken
+local function ivy(wall: BasePart, frame: CFrame, width: number, height: number, lush: number)
+	if IMAGES.ivy_hang == "" then
+		return
+	end
+	local function across(size: number): number -- keeps the card on its wall
+		local room = math.max(0, (width - size) / 2)
+		return ageing:NextNumber(-room, room)
+	end
+	local widest = width / 20
+	local place = frame.Position
+	local wild = lush + math.noise(place.X / 130, place.Z / 130, SEED + 9) * 0.7 -- whole stretches overgrown, others bare
+	if ageing:NextNumber() < wild then
+		local scale = math.min(widest, ageing:NextNumber(0.9, 1.7))
+		local x = across(20 * scale)
+		card(wall, frame * CFrame.new(x, height, 0), "ivy_hang", scale, 0.5)
+		card(wall, frame * CFrame.new(x + ageing:NextNumber(-3, 3), height, 0), "ivy_hang", scale * ageing:NextNumber(0.5, 0.75), 1.1)
+		card(wall, frame * CFrame.new(x + ageing:NextNumber(-4, 4), height - 1, 0), "ivy_clump", ageing:NextNumber(0.7, 1), 0.85) -- breaks the straight top
+	end
+	if ageing:NextNumber() < wild * 0.8 then
+		local scale = math.min(widest, ageing:NextNumber(0.7, 1.6))
+		local x = across(20 * scale)
+		card(wall, frame * CFrame.new(x, 0, 0), "ivy_climb", scale, 0.45)
+		card(wall, frame * CFrame.new(x + ageing:NextNumber(-3, 3), 0, 0), "ivy_climb", scale * ageing:NextNumber(0.45, 0.7), 1)
+	end
+	if ageing:NextNumber() < wild * 0.5 then -- seeds that took in a joint
+		card(wall, frame * CFrame.new(across(12), ageing:NextInteger(1, 4) * 15, 0), "ivy_clump", ageing:NextNumber(0.4, 0.9), 0.4)
+	end
+end
+
 -- GROUND
 local ground = group("Ground", map)
 part(ground, "Glade", V(half * 2, 4, half * 2), CFrame.new(0, -2, 0), GRASS, Color3.fromRGB(96, 118, 62))
@@ -143,40 +257,89 @@ local function center(i: number): number
 end
 local maze = group("Maze", map)
 local span = CELL - WALL
+-- ages the face of a wall that looks into cell (x, z). The Glade side is behind the wall blocks, the outside is never seen
+local function dress(wall: BasePart, x: number, z: number, out: Vector3, face: Enum.NormalId)
+	if inMaze(x, z) then
+		age(wall, face)
+		local foot = wall.Position + out * WALL / 2 - V(0, HEIGHT / 2, 0)
+		ivy(wall, CFrame.lookAlong(foot, out), span, HEIGHT, 0.3)
+	end
+end
+local function wallAt(axis: { { boolean } }, i: number, j: number): boolean
+	return axis[i] ~= nil and axis[i][j] == true
+end
 for i = 0, CELLS do
 	for j = 0, CELLS do
 		if walls.X[i][j] then
-			part(maze, `WallX_{i}_{j}`, V(WALL, HEIGHT, span), CFrame.new(corner(i), HEIGHT / 2, center(j)), CONCRETE, shade(GREY, 0.12))
+			local wall = finish(part(maze, `WallX_{i}_{j}`, V(WALL, HEIGHT, span), CFrame.new(corner(i), HEIGHT / 2, center(j)), CONCRETE, shade(GREY, 0.12)), "MazeConcrete")
+			dress(wall, i - 1, j, V(-1, 0, 0), Enum.NormalId.Left)
+			dress(wall, i, j, V(1, 0, 0), Enum.NormalId.Right)
 		end
 		if walls.Z[i][j] then
-			part(maze, `WallZ_{i}_{j}`, V(span, HEIGHT, WALL), CFrame.new(center(i), HEIGHT / 2, corner(j)), CONCRETE, shade(GREY, 0.12))
+			local wall = finish(part(maze, `WallZ_{i}_{j}`, V(span, HEIGHT, WALL), CFrame.new(center(i), HEIGHT / 2, corner(j)), CONCRETE, shade(GREY, 0.12)), "MazeConcrete")
+			dress(wall, i, j - 1, V(0, 0, -1), Enum.NormalId.Front)
+			dress(wall, i, j, V(0, 0, 1), Enum.NormalId.Back)
 		end
 		local insideGlade = i > GLADE_FIRST and i <= GLADE_LAST and j > GLADE_FIRST and j <= GLADE_LAST
 		local insideArena = i > ARENA.x0 and i <= ARENA.x1 and j > ARENA.z0 and j <= ARENA.z1
 		if not insideGlade and not insideArena then
-			part(maze, `Post_{i}_{j}`, V(WALL, HEIGHT, WALL), CFrame.new(corner(i), HEIGHT / 2, corner(j)), CONCRETE, shade(GREY, 0.12))
+			local post = finish(part(maze, `Post_{i}_{j}`, V(WALL, HEIGHT, WALL), CFrame.new(corner(i), HEIGHT / 2, corner(j)), CONCRETE, shade(GREY, 0.12)), "MazeConcrete")
+			if i < CELLS and not wallAt(walls.Z, i, j) then
+				decal(post, Enum.NormalId.Right, "post_a")
+			end
+			if i > 0 and not wallAt(walls.Z, i - 1, j) then
+				decal(post, Enum.NormalId.Left, "post_a")
+			end
+			if j < CELLS and not wallAt(walls.X, i, j) then
+				decal(post, Enum.NormalId.Back, "post_a")
+			end
+			if j > 0 and not wallAt(walls.X, i, j - 1) then
+				decal(post, Enum.NormalId.Front, "post_a")
+			end
 		end
 	end
 end
 
--- DOORS. Two leaves that slide into the wall. Each one keeps where it stands when open and when closed.
+-- DOORS. Two concrete leaves in steel frames that slide into the wall. The steel is a child of its leaf: move a leaf with
+-- PivotTo and it all goes along. Each leaf keeps where it stands when open and when closed.
 local doors = group("Doors", map)
+local STEEL, IRON = Enum.Material.CorrodedMetal, Color3.fromRGB(88, 80, 72)
+local LEAF = V(span / 2, HEIGHT - 2, WALL - 4)
 local function door(name: string, frame: CFrame, open: boolean)
 	local model = group(name, doors)
 	for _, s in { -1, 1 } do
 		local closedAt = frame * CFrame.new(s * span / 4, HEIGHT / 2 - 1, 0)
-		local openAt = frame * CFrame.new(s * (span * 0.75 + 0.5), HEIGHT / 2 - 1, 0)
-		local leaf = part(model, if s < 0 then "Left" else "Right", V(span / 2, HEIGHT - 2, WALL - 4), if open then openAt else closedAt, Enum.Material.CorrodedMetal, Color3.fromRGB(88, 80, 72))
+		local openAt = frame * CFrame.new(s * span * 0.75, HEIGHT / 2 - 1, 0) -- its edge ends level with the wall: the creature needs the whole width
+		local at = if open then openAt else closedAt
+		local leaf = finish(part(model, if s < 0 then "Left" else "Right", LEAF, at, CONCRETE, GREY), "MazeConcrete")
 		leaf:SetAttribute("Open", openAt)
 		leaf:SetAttribute("Closed", closedAt)
+		local function steel(kind: string, size: Vector3, offset: CFrame): BasePart
+			local p = finish(part(leaf, kind, size, at * offset, STEEL, IRON), "MazeSteel")
+			p.CanCollide = false -- the leaf behind it is solid. Solid steel would leave the creature no way through the gateway
+			return p
+		end
+		-- the edge that meets the other leaf, and the bolts that go into it, at other heights on each leaf
+		steel("Edge", V(1.2, LEAF.Y, LEAF.Z + 1), CFrame.new(-s * (LEAF.X / 2 - 0.5), 0, 0))
+		for k = -2, 2 do
+			local bolt = steel("Bolt", V(6, 3, 3), CFrame.new(-s * (LEAF.X / 2 - 2.5), k * 16 + s * 3, 0))
+			bolt.Shape = Enum.PartType.Cylinder
+		end
+		for _, side in { -1, 1 } do
+			for k = -3, 3 do
+				steel("Rib", V(LEAF.X - 1.2, if math.abs(k) == 3 then 3 else 1.8, 1), CFrame.new(s * 0.6, k * (LEAF.Y / 2 - 1.5) / 3, side * (LEAF.Z / 2 + 0.4)))
+			end
+		end
 	end
+	-- the rail the leaves run on
+	finish(part(model, "Rail", V(span, 0.3, 3), frame * CFrame.new(0, -0.1, 0), STEEL, IRON), "MazeSteel").CanCollide = false
 end
-local wallAt = half + WALL / 2
+local gateway = half + WALL / 2
 local quarter = CFrame.Angles(0, math.pi / 2, 0)
-door("NorthDoor", CFrame.new(0, 0, -wallAt), true)
-door("SouthDoor", CFrame.new(0, 0, wallAt), true)
-door("WestDoor", CFrame.new(-wallAt, 0, 0) * quarter, true)
-door("EastDoor", CFrame.new(wallAt, 0, 0) * quarter, true)
+door("NorthDoor", CFrame.new(0, 0, -gateway), true)
+door("SouthDoor", CFrame.new(0, 0, gateway), true)
+door("WestDoor", CFrame.new(-gateway, 0, 0) * quarter, true)
+door("EastDoor", CFrame.new(gateway, 0, 0) * quarter, true)
 door("ExitDoor", CFrame.new(center(EXIT_CELL), 0, corner(CELLS)), false)
 
 -- the Glade side of its wall: tall blocks of uneven depth, width and height
@@ -190,7 +353,10 @@ for side = 0, 3 do
 			local width = math.min(rng:NextNumber(18, 34), half - at)
 			local depth, tall = rng:NextNumber(1.5, 8), HEIGHT + rng:NextNumber(-9, 8)
 			-- reaches into the wall behind it, so no two faces share a plane
-			part(blocks, "Block", V(width, tall, depth + 3), frame * CFrame.new(s * (at + width / 2), tall / 2, (depth - 3) / 2), CONCRETE, shade(GREY, 0.18))
+			local block = finish(part(blocks, "Block", V(width, tall, depth + 3), frame * CFrame.new(s * (at + width / 2), tall / 2, (depth - 3) / 2), CONCRETE, shade(GREY, 0.18)), "MazeConcrete")
+			age(block, Enum.NormalId.Back)
+			local gate = at < span / 2 + 4 -- the ivy is thickest on both sides of the doors
+			ivy(block, frame * CFrame.new(s * (at + width / 2), 0, depth) * CFrame.Angles(0, math.pi, 0), width, tall, if gate then 1.4 else 0.6)
 			at += width
 		end
 	end
@@ -419,7 +585,7 @@ end
 -- TREES AND BUSHES. They keep clear of everything built above
 local blocked = {}
 for _, p in glade:GetDescendants() do
-	if p:IsA("BasePart") then
+	if p:IsA("BasePart") and p.Name ~= "Ivy" then
 		table.insert(blocked, p)
 	end
 end
@@ -504,7 +670,7 @@ for _, g in { { -188, -216, 34, 9 }, { -68, -214, 30, 9 }, { 40, -220, 20, 4 }, 
 	for _ = 1, 300 do
 		local angle, reach = rng:NextNumber(0, 2 * math.pi), g[3] * math.sqrt(rng:NextNumber())
 		local at = V(g[1] + math.cos(angle) * reach, 0, g[2] + math.sin(angle) * reach)
-		if left > 0 and spaced(at, 12) and free(at, 6) then
+		if left > 0 and spaced(at, 12) and free(at, 6) and math.min(math.abs(at.X), math.abs(at.Z)) > 24 then -- the ways to the doors stay wide
 			left -= 1
 			tree(groves, at, rng:NextNumber(22, 38), rng:NextNumber(16, 23))
 		end
