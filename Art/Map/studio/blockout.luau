@@ -203,20 +203,31 @@ local function path(a: Vector3, b: Vector3, width: number, lift: number)
 end
 path(V(0, 0, -half), V(0, 0, half), 14, 0.08)
 path(V(-half, 0, 0), V(half, 0, 0), 14, 0.1)
-path(V(-8, 0, -8), V(-130, 0, -118), 9, 0.06)
+path(V(-8, 0, -8), V(-141, 0, -127), 9, 0.06)
 path(V(8, 0, 8), V(118, 0, 100), 8, 0.05)
 path(V(8, 0, -8), V(84, 0, -90), 8, 0.04)
 path(V(-120, 0, 8), V(-150, 0, 150), 6, 0.07)
 
 -- BUILDINGS. frame is the middle of the floor; the doorway looks along its LookVector
-local function shell(parent: Instance, frame: CFrame, size: Vector3, doorWidth: number, material: Enum.Material, color: Color3)
+local function shell(parent: Instance, frame: CFrame, size: Vector3, doorWidth: number, material: Enum.Material, color: Color3, windows: boolean?)
 	local w, h, d = size.X, size.Y, size.Z
 	local doorHeight = math.min(h - 2, 9)
 	local jamb = (w - doorWidth) / 2
 	part(parent, "Floor", V(w, 0.5, d), frame * CFrame.new(0, 0.05, 0), material, shade(color, 0.3))
 	part(parent, "Wall", V(w, h, 1), frame * CFrame.new(0, h / 2, d / 2 - 0.5), material, shade(color, 0.15))
 	for _, s in { -1, 1 } do
-		part(parent, "Wall", V(1, h, d - 2), frame * CFrame.new(s * (w / 2 - 0.5), h / 2, 0), material, shade(color, 0.15))
+		local side = frame * CFrame.new(s * (w / 2 - 0.5), 0, 0)
+		if windows then -- one opening in the middle of each side wall
+			local sill, head, open = 3.5, 7.5, 6
+			local length = (d - 2 - open) / 2
+			part(parent, "Wall", V(1, sill, open), side * CFrame.new(0, sill / 2, 0), material, shade(color, 0.15))
+			part(parent, "Wall", V(1, h - head, open), side * CFrame.new(0, (h + head) / 2, 0), material, shade(color, 0.15))
+			for _, e in { -1, 1 } do
+				part(parent, "Wall", V(1, h, length), side * CFrame.new(0, h / 2, e * (open + length) / 2), material, shade(color, 0.15))
+			end
+		else
+			part(parent, "Wall", V(1, h, d - 2), side * CFrame.new(0, h / 2, 0), material, shade(color, 0.15))
+		end
 		part(parent, "Wall", V(jamb, h, 1), frame * CFrame.new(s * (w / 2 - jamb / 2), h / 2, -d / 2 + 0.5), material, shade(color, 0.15))
 	end
 	part(parent, "Lintel", V(doorWidth, h - doorHeight, 1), frame * CFrame.new(0, (h + doorHeight) / 2, -d / 2 + 0.5), material, color)
@@ -229,7 +240,7 @@ end
 local function building(name: string, x: number, z: number, turn: number, size: Vector3, roof: number, doorWidth: number): (Model, CFrame)
 	local model = group(name, glade)
 	local frame = CFrame.new(x, 0, z) * CFrame.Angles(0, math.rad(turn), 0)
-	shell(model, frame, size, doorWidth, WOOD, BROWN)
+	shell(model, frame, size, doorWidth, WOOD, BROWN, true)
 	gable(model, frame * CFrame.new(0, size.Y, 0), size.X + 4, roof, size.Z + 5, Color3.fromRGB(82, 66, 48))
 	return model, frame
 end
@@ -237,16 +248,42 @@ end
 -- the Box, where everyone arrives
 local box = group("Box", glade)
 part(box, "Platform", V(26, 0.6, 26), CFrame.new(0, 0.3, 0), Enum.Material.DiamondPlate, Color3.fromRGB(110, 110, 108))
-for side = 0, 3 do
-	part(box, "Rim", V(30, 1, 2), CFrame.Angles(0, side * math.pi / 2, 0) * CFrame.new(-1, 0.5, -14), Enum.Material.Metal, Color3.fromRGB(84, 80, 74))
+for _, s in { -1, 1 } do
+	part(box, "Rim", V(30, 1, 2), CFrame.new(0, 0.5, s * 14), Enum.Material.Metal, Color3.fromRGB(84, 80, 74))
+	part(box, "Rim", V(2, 1, 26), CFrame.new(s * 14, 0.5, 0), Enum.Material.Metal, Color3.fromRGB(84, 80, 74))
 end
 
--- Homestead: grew one room at a time, so its floors do not line up
-local home, homeFrame = building("Homestead", -150, -152, -160, V(66, 15, 44), 0.5, 10)
-part(home, "UpperFloor", V(54, 13, 38), homeFrame * CFrame.new(-4, 22, 1) * CFrame.Angles(0, math.rad(2), 0), WOOD, shade(BROWN, 0.2))
-part(home, "TopFloor", V(30, 11, 32), homeFrame * CFrame.new(-11, 34, 2) * CFrame.Angles(0, math.rad(-4), 0), WOOD, shade(BROWN, 0.2))
-gable(home, homeFrame * CFrame.new(-11, 39.5, 2) * CFrame.Angles(0, math.rad(-4), 0), 34, 14, 36, Color3.fromRGB(82, 66, 48))
-gable(home, homeFrame * CFrame.new(14, 28.5, 1) * CFrame.Angles(0, math.rad(2), 0), 20, 9, 40, Color3.fromRGB(82, 66, 48))
+-- Homestead: grew one floor at a time, so its floors do not line up. Two floors to live in, under a crooked loft
+local home = group("Homestead", glade)
+local homeFrame = CFrame.new(-150, 0, -152) * CFrame.Angles(0, math.rad(-160), 0)
+local ROOF = Color3.fromRGB(82, 66, 48)
+shell(home, homeFrame, V(66, 14, 44), 10, WOOD, BROWN, true)
+part(home, "Deck", V(68, 1, 46), homeFrame * CFrame.new(0, 14.5, 0), WOOD, shade(BROWN, 0.2))
+local upper = homeFrame * CFrame.new(-7, 15, 0) * CFrame.Angles(0, math.rad(-88.5), 0) -- its door opens on the terrace
+shell(home, upper, V(38, 12, 48), 7, WOOD, shade(BROWN, 0.2), true)
+gable(home, upper * CFrame.new(0, 12, 0) * CFrame.Angles(0, math.pi / 2, 0), 52, 13, 43, ROOF)
+local loft = homeFrame * CFrame.new(-15, 27, -2) * CFrame.Angles(0, math.rad(5), math.rad(2.5))
+part(home, "Loft", V(20, 17, 26), loft * CFrame.new(0, 8.5, 0), WOOD, shade(BROWN, 0.2))
+gable(home, loft * CFrame.new(0, 17, 0) * CFrame.Angles(0, math.pi / 2, 0), 30, 12, 25, ROOF)
+-- terrace and the stairs up to it
+local rail = Enum.Material.Wood
+part(home, "Rail", V(0.6, 0.6, 34), homeFrame * CFrame.new(33.4, 18, -5.5), rail, BROWN)
+for _, s in { -1, 1 } do
+	part(home, "Rail", V(15, 0.6, 0.6), homeFrame * CFrame.new(26, 18, s * 22.4), rail, BROWN)
+end
+for _, z in { -22.4, -11, 0, 11.4, 22.4 } do
+	part(home, "RailPost", V(0.8, 3.4, 0.8), homeFrame * CFrame.new(33.4, 16.6, z), rail, BROWN)
+end
+for i = 1, 14 do
+	part(home, "Step", V(5, 1, 2), homeFrame * CFrame.new(36.6, i - 0.5, -9 + i * 1.5), WOOD, shade(BROWN, 0.25))
+end
+part(home, "Landing", V(5, 1, 8), homeFrame * CFrame.new(36.6, 14.5, 17), WOOD, BROWN)
+part(home, "LandingPost", V(1, 14, 1), homeFrame * CFrame.new(38.4, 7, 20), rail, BROWN)
+-- porch
+part(home, "PorchRoof", V(44, 0.6, 14), homeFrame * CFrame.new(-4, 11.2, -28.6) * CFrame.Angles(math.rad(-10), 0, math.rad(1)), WOOD, ROOF)
+for _, x in { -24, -10.5, 3, 16.5 } do
+	part(home, "PorchPost", V(1.1, 10, 1.1), homeFrame * CFrame.new(x, 5, -34) * CFrame.Angles(0, 0, math.rad(rng:NextNumber(-2, 2))), rail, BROWN)
+end
 
 -- the Slammer: a small cell with a barred front
 local slammer = group("Slammer", glade)
@@ -336,7 +373,103 @@ for i = 0, 6 do
 	part(council, "Log", V(rng:NextNumber(7, 10), 2, 2), at, Enum.Material.Wood, shade(BROWN, 0.3)).Shape = Enum.PartType.Cylinder
 end
 
--- Deadheads: the wood in the south-west corner, with the graves in a clearing
+-- WORK AREAS that fill the ground between the buildings
+-- open shelter with hammocks, for those who do not fit in the Homestead
+local shelter = group("Shelter", glade)
+local tent = CFrame.new(-52, 0, -118) * CFrame.Angles(0, math.rad(-14), 0)
+for x = -1, 1 do
+	for _, z in { -1, 1 } do
+		part(shelter, "Post", V(1.2, 11, 1.2), tent * CFrame.new(x * 17, 5.5, z * 11), Enum.Material.Wood, shade(BROWN, 0.2))
+	end
+end
+gable(shelter, tent * CFrame.new(0, 11, 0), 40, 6, 28, ROOF)
+for x = -1, 1, 2 do
+	for z = -1, 1 do
+		part(shelter, "Hammock", V(9, 0.4, 3), tent * CFrame.new(x * 8.5, 3, z * 6.5), Enum.Material.Fabric, shade(Color3.fromRGB(150, 138, 112), 0.25))
+	end
+end
+
+-- water for the Gardens and the Kitchen
+local water = group("WaterTank", glade)
+local tank = CFrame.new(38, 0, -84)
+for _, x in { -1, 1 } do
+	for _, z in { -1, 1 } do
+		part(water, "Leg", V(1.2, 14, 1.2), tank * CFrame.new(x * 4, 7, z * 4), Enum.Material.Wood, BROWN)
+	end
+end
+part(water, "Tank", V(10, 12, 12), tank * CFrame.new(0, 19, 0) * CFrame.Angles(0, 0, math.pi / 2), WOOD, shade(BROWN, 0.2)).Shape = Enum.PartType.Cylinder
+part(water, "Trough", V(4, 2, 11), tank * CFrame.new(9, 1, 0), WOOD, BROWN)
+
+-- the Builders' timber beside the Workshop, and goods waiting outside the Storage
+local yard = group("TimberYard", glade)
+for i = 0, 2 do
+	for row = 0, 2 - i do
+		part(yard, "Log", V(rng:NextNumber(17, 21), 2.6, 2.6), CFrame.new(196, 1.3 + i * 2.2, -52 + (row + i / 2) * 2.7) * CFrame.Angles(0, math.rad(rng:NextNumber(-2, 2)), 0), Enum.Material.Wood, shade(BROWN, 0.3)).Shape = Enum.PartType.Cylinder
+	end
+end
+for i = 0, 3 do
+	part(yard, "Planks", V(14, 0.8, 5), CFrame.new(193, 0.4 + i * 0.8, -32) * CFrame.Angles(0, math.rad(rng:NextNumber(-4, 4)), 0), WOOD, shade(BROWN, 0.2))
+end
+part(yard, "SawBench", V(4, 3, 9), CFrame.new(112, 1.5, -30) * CFrame.Angles(0, math.rad(20), 0), WOOD, BROWN)
+local goods = group("Goods", glade)
+for _, crate in { { 100, 34, 4 }, { 104.6, 32, 3 }, { 99, 39, 3 }, { 101, 33.6, 2.6, 4 }, { 156, 36, 4.4 }, { 157, 41, 3 } } do
+	part(goods, "Crate", Vector3.one * crate[3], CFrame.new(crate[1], crate[3] / 2 + (crate[4] or 0), crate[2]) * CFrame.Angles(0, rng:NextNumber(0, 1.5), 0), WOOD, shade(BROWN, 0.25))
+end
+
+-- TREES AND BUSHES. They keep clear of everything built above
+local blocked = {}
+for _, p in glade:GetDescendants() do
+	if p:IsA("BasePart") then
+		table.insert(blocked, p)
+	end
+end
+local function free(at: Vector3, radius: number): boolean
+	if math.abs(at.X) > half - radius or math.abs(at.Z) > half - radius then
+		return false
+	end
+	for _, p in blocked do
+		local offset = p.CFrame:PointToObjectSpace(V(at.X, p.Position.Y, at.Z))
+		local reach = p.Size / 2 + Vector3.one * radius
+		if math.abs(offset.X) < reach.X and math.abs(offset.Y) < reach.Y and math.abs(offset.Z) < reach.Z then
+			return false
+		end
+	end
+	return true
+end
+local LEAVES = Enum.Material.LeafyGrass
+local planted = {}
+local function tree(parent: Instance, at: Vector3, tall: number, spread: number)
+	table.insert(planted, at)
+	local thick = tall / 15
+	part(parent, "Trunk", V(tall * 0.85, thick, thick), CFrame.new(at + V(0, tall * 0.42, 0)) * CFrame.Angles(0, rng:NextNumber(0, 6), math.pi / 2 + math.rad(rng:NextNumber(-4, 4))), Enum.Material.Wood, shade(BROWN, 0.4)).Shape = Enum.PartType.Cylinder
+	local green = shade(Color3.fromRGB(78, 98, 50), 0.4)
+	local turn = rng:NextNumber(0, 6)
+	for k = 1, 5 do -- a ring of leaf masses and one on top
+		local out = if k == 5 then 0 else spread * 0.27
+		local angle = turn + k * math.pi / 2 + rng:NextNumber(-0.4, 0.4)
+		local size = V(spread * rng:NextNumber(0.5, 0.68), tall * rng:NextNumber(0.26, 0.36), spread * rng:NextNumber(0.5, 0.68))
+		local y = if k == 5 then tall * 0.93 else tall * rng:NextNumber(0.62, 0.82)
+		local crown = part(parent, "Crown", size, CFrame.new(at + V(math.cos(angle) * out, y, math.sin(angle) * out)) * CFrame.Angles(rng:NextNumber(-0.35, 0.35), rng:NextNumber(0, 6), rng:NextNumber(-0.35, 0.35)), LEAVES, shade(green, 0.15))
+		crown.CanCollide = false
+	end
+end
+local function spaced(at: Vector3, distance: number): boolean
+	for _, other in planted do
+		if (at - other).Magnitude < distance then
+			return false
+		end
+	end
+	return true
+end
+local function bush(parent: Instance, at: Vector3)
+	local size = rng:NextNumber(2, 4.6)
+	for _ = 1, 2 do
+		local b = part(parent, "Bush", V(size, size * 0.7, size * 0.9), CFrame.new(at + V(rng:NextNumber(-1.2, 1.2), size * 0.25, rng:NextNumber(-1.2, 1.2))) * CFrame.Angles(rng:NextNumber(-0.3, 0.3), rng:NextNumber(0, 6), rng:NextNumber(-0.3, 0.3)), LEAVES, shade(Color3.fromRGB(88, 106, 54), 0.35))
+		b.CanCollide = false
+	end
+end
+
+-- Deadheads: the wood in the south-west corner, dense enough to hide in, with the graves in a clearing
 local wood = group("Deadheads", glade)
 local GRAVES = V(-168, 0, 172)
 for i = 1, 11 do
@@ -344,30 +477,56 @@ for i = 1, 11 do
 	part(wood, "Grave", V(3, 0.8, 7), CFrame.new(at + V(0, 0.4, 0)) * CFrame.Angles(0, math.rad(rng:NextNumber(-8, 8)), 0), DIRT, Color3.fromRGB(88, 70, 50))
 	part(wood, "Marker", V(1.8, 3.4, 0.4), CFrame.new(at + V(0, 1.7, -3.6)) * CFrame.Angles(math.rad(rng:NextNumber(-9, 9)), 0, math.rad(rng:NextNumber(-9, 9))), Enum.Material.Wood, BROWN)
 end
-local trees = {}
-for _ = 1, 4000 do
-	if #trees >= 110 then
-		break
+local function inWood(at: Vector3): boolean
+	local wave = math.noise(at.X / 38, at.Z / 38, SEED) * 26 -- the edge comes and goes
+	return at.X < -20 + wave * 0.4 and at.Z > 20 - wave * 0.4 and at.Z - at.X > 118 + wave
+		and (at - GRAVES).Magnitude > 27
+		and (at - V(-62, 0, 40)).Magnitude > 30 -- the Council
+end
+for _ = 1, 9000 do
+	local at = V(rng:NextNumber(-half, -20), 0, rng:NextNumber(20, half))
+	if inWood(at) and spaced(at, 10.5) and free(at, 3) then
+		tree(wood, at, rng:NextNumber(24, 42), rng:NextNumber(17, 25))
 	end
-	local at = V(rng:NextNumber(-half + 14, -30), 0, rng:NextNumber(26, half - 14))
-	local clear = (at - GRAVES).Magnitude > 32
-		and (at - V(-62, 0, 40)).Magnitude > 34 -- the Council
-		and at.Z - at.X > 150 -- the wood's edge runs diagonally towards the middle
-		and math.abs(at.X + 120 + (at.Z - 8) * 30 / 142) > 7 -- the path to the graves
-	for _, other in trees do
-		clear = clear and (at - other).Magnitude > 11
+end
+for _ = 1, 260 do
+	local at = V(rng:NextNumber(-half, -20), 0, rng:NextNumber(20, half))
+	if inWood(at) and spaced(at, 3) and free(at, 2) then
+		bush(wood, at)
 	end
-	if clear then
-		table.insert(trees, at)
-		local tall = rng:NextNumber(20, 40)
-		part(wood, "Trunk", V(tall, tall / 14, tall / 14), CFrame.new(at + V(0, tall / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2 + math.rad(rng:NextNumber(-4, 4))), Enum.Material.Wood, shade(BROWN, 0.35)).Shape = Enum.PartType.Cylinder
-		for k = 0, 1 do
-			local crown = part(wood, "Crown", Vector3.one * tall * rng:NextNumber(0.38, 0.52), CFrame.new(at + V(rng:NextNumber(-3, 3), tall * (0.8 + k * 0.22), rng:NextNumber(-3, 3))), GRASS, shade(Color3.fromRGB(70, 92, 44), 0.35))
-			crown.Shape = Enum.PartType.Ball
-			crown.CanCollide = false
+end
+
+-- groves against the walls, an old tree over the Homestead and the orchard by the Gardens
+local groves = group("Groves", glade)
+tree(groves, V(-212, 0, -196), 62, 48)
+for _, g in { { -188, -216, 34, 9 }, { -68, -214, 30, 9 }, { 40, -220, 20, 4 }, { 222, -150, 26, 5 }, { 214, 32, 20, 5 }, { 212, 200, 30, 9 }, { 92, 218, 34, 8 }, { -222, -128, 20, 4 } } do
+	local left = g[4]
+	for _ = 1, 300 do
+		local angle, reach = rng:NextNumber(0, 2 * math.pi), g[3] * math.sqrt(rng:NextNumber())
+		local at = V(g[1] + math.cos(angle) * reach, 0, g[2] + math.sin(angle) * reach)
+		if left > 0 and spaced(at, 12) and free(at, 6) then
+			left -= 1
+			tree(groves, at, rng:NextNumber(22, 38), rng:NextNumber(16, 23))
 		end
+	end
+end
+for x = 0, 2 do
+	for z = 0, 3 do
+		local at = V(30 + x * 17 + rng:NextNumber(-2, 2), 0, -190 + z * 19 + rng:NextNumber(-2, 2))
+		if free(at, 3) and spaced(at, 11) then
+			tree(groves, at, rng:NextNumber(12, 16), rng:NextNumber(10, 13))
+		end
+	end
+end
+-- bushes gather where nobody walks: by the walls and under the trees
+local bushes = group("Bushes", glade)
+for _ = 1, 900 do
+	local at = V(rng:NextNumber(-half, half), 0, rng:NextNumber(-half, half))
+	local wild = math.noise(at.X / 30, at.Z / 30, SEED + 5) + math.max(math.abs(at.X), math.abs(at.Z)) / half * 0.9
+	if wild > 0.95 and not inWood(at) and spaced(at, 3) and free(at, 2.5) then
+		bush(bushes, at)
 	end
 end
 
 map.Parent = workspace
-return `{#map:GetDescendants()} instances, {#trees} trees, Glade {half * 2} studs, map {CELL * CELLS} studs`
+return `{#map:GetDescendants()} instances, {#planted} trees, Glade {half * 2} studs, map {CELL * CELLS} studs`
