@@ -20,6 +20,12 @@ The game combines:
 
 The main objective is to survive the Glade, discover how to escape the maze and make it through the final escape.
 
+### World Layout
+
+- **The Glade** is a square, open area in the center of the map where the players live. All settlement buildings are inside it.
+- **The Maze** surrounds the Glade on all four sides. Each side of the Glade has one gate.
+- **The maze changes over time.** Its layout is not fixed: walls move during the session, so routes that Runners know can close and new ones can open.
+
 ### Core Design Principles
 
 1. Every profession must have a meaningful purpose.
@@ -729,6 +735,8 @@ The following points still need to be discussed and finalized.
 - [ ] Exact method of selecting the Leader.
 - [ ] Exact probability values for Runner reputation.
 - [ ] Robux price and implementation of Runner priority.
+- [ ] When and how often the maze changes, and how much of it changes each time.
+- [ ] How players are warned before the maze walls move.
 - [ ] Exact Griever attack probabilities.
 - [ ] Alpha Griever health, attacks and mechanics.
 - [ ] Infection duration and progression.
