@@ -1,5 +1,5 @@
--- Builds the blockout of the whole map in workspace.Map: the Glade, its four doors and the maze around it.
--- Run in Studio, in edit mode. Running it again replaces workspace.Map, so do not edit that model by hand.
+-- Builds the blockout of the whole map: the Glade, its four doors and the maze around it in workspace.Map, and the ground
+-- of the Glade in Terrain. Run in Studio, in edit mode. Running it again replaces both, so do not edit them by hand.
 -- North is -Z, east is +X, the ground is at Y = 0 and the Box is at the origin.
 local SEED = 7
 local CELL, WALL, HEIGHT = 56, 16, 90 -- corridors are CELL - WALL = 40 wide; the creature is 28 wide
@@ -164,7 +164,6 @@ end
 
 -- GROUND
 local ground = group("Ground", map)
-part(ground, "Glade", V(half * 2, 4, half * 2), CFrame.new(0, -2, 0), GRASS, Color3.fromRGB(96, 118, 62))
 local edge = CELL * CELLS / 2 + 60
 local strip = edge - half
 for _, s in { -1, 1 } do
@@ -368,17 +367,25 @@ for side = 0, 3 do
 	end
 end
 
--- PATHS, worn between the doors, the Box and the buildings
-local paths = group("Paths", glade)
-local function path(a: Vector3, b: Vector3, width: number, lift: number)
-	part(paths, "Path", V(width, 0.4, (b - a).Magnitude), CFrame.lookAt((a + b) / 2, b) + V(0, lift - 0.2, 0), DIRT, Color3.fromRGB(112, 94, 68)).CanCollide = false
+-- PATHS, worn between the doors, the Box and the buildings: from, to, width. Painted on the terrain
+local PATHS = {
+	{ V(0, 0, -half), V(0, 0, half), 14 },
+	{ V(-half, 0, 0), V(half, 0, 0), 14 },
+	{ V(-8, 0, -8), V(-141, 0, -127), 10 },
+	{ V(8, 0, 8), V(118, 0, 100), 9 },
+	{ V(8, 0, -8), V(84, 0, -90), 9 },
+	{ V(-120, 0, 8), V(-150, 0, 150), 8 },
+}
+local function pathDistance(x: number, z: number): number -- to the edge of the nearest path; negative on it
+	local nearest = math.huge
+	for _, p in PATHS do
+		local along = p[2] - p[1]
+		local from = V(x, 0, z) - p[1]
+		local t = math.clamp(from:Dot(along) / along:Dot(along), 0, 1)
+		nearest = math.min(nearest, (from - along * t).Magnitude - p[3] / 2)
+	end
+	return nearest
 end
-path(V(0, 0, -half), V(0, 0, half), 14, 0.08)
-path(V(-half, 0, 0), V(half, 0, 0), 14, 0.1)
-path(V(-8, 0, -8), V(-141, 0, -127), 9, 0.06)
-path(V(8, 0, 8), V(118, 0, 100), 8, 0.05)
-path(V(8, 0, -8), V(84, 0, -90), 8, 0.04)
-path(V(-120, 0, 8), V(-150, 0, 150), 6, 0.07)
 
 -- BUILDINGS. frame is the middle of the floor; the doorway looks along its LookVector
 local function shell(parent: Instance, frame: CFrame, size: Vector3, doorWidth: number, material: Enum.Material, color: Color3, windows: boolean?)
@@ -520,10 +527,11 @@ for _, bed in { { 112, -196, 0 }, { 176, -190, 90 }, { 108, -128, 90 }, { 178, -
 end
 
 local pens = group("AnimalPens", glade)
+local muddy = {} -- ground the animals keep bare: x, z and half sizes
 local function pen(x: number, z: number, w: number, d: number)
 	local gap = 9 -- opening on the west side, towards the Box
 	local corners = { V(x - w / 2, 0, z - gap / 2), V(x - w / 2, 0, z - d / 2), V(x + w / 2, 0, z - d / 2), V(x + w / 2, 0, z + d / 2), V(x - w / 2, 0, z + d / 2), V(x - w / 2, 0, z + gap / 2) }
-	part(pens, "Mud", V(w, 0.4, d), CFrame.new(x, -0.12, z), Enum.Material.Mud, Color3.fromRGB(98, 80, 58))
+	table.insert(muddy, { x, z, w / 2, d / 2 })
 	for i = 1, #corners - 1 do
 		local a, b = corners[i], corners[i + 1]
 		for _, y in { 1.8, 3.8 } do
@@ -588,15 +596,147 @@ for _, crate in { { 100, 34, 4 }, { 104.6, 32, 3 }, { 99, 39, 3 }, { 101, 33.6, 
 	part(goods, "Crate", Vector3.one * crate[3], CFrame.new(crate[1], crate[3] / 2 + (crate[4] or 0), crate[2]) * CFrame.Angles(0, rng:NextNumber(0, 1.5), 0), WOOD, shade(BROWN, 0.25))
 end
 
--- TREES AND BUSHES. They keep clear of everything built above
-local blocked = {}
+-- TERRAIN of the Glade. It rolls gently, lies flat under everything built above and banks up against the walls
+local GRAVES = V(-168, 0, 172)
+local POND, POND_RADIUS, WATER = V(52, 0, 98), 21, -1
+local blocked, footprints = {}, {}
 for _, p in glade:GetDescendants() do
 	if p:IsA("BasePart") and p.Name ~= "Ivy" then
 		table.insert(blocked, p)
+		if p.Position.Y - p.Size.Y / 2 < 4 and not p:IsDescendantOf(blocks) then
+			table.insert(footprints, p)
+		end
 	end
 end
+local function smooth(a: number, b: number, x: number): number
+	local t = math.clamp((x - a) / (b - a), 0, 1)
+	return t * t * (3 - 2 * t)
+end
+local FLAT = 20 -- the ground is flat next to a building and has its full relief this far from it
+local function builtDistance(x: number, z: number): number
+	local nearest = FLAT
+	for _, p in footprints do
+		local size, at = p.Size / 2, p.Position
+		local dx, dz = x - at.X, z - at.Z
+		if dx * dx + dz * dz < (size.Magnitude + FLAT) ^ 2 then
+			local o = p.CFrame:PointToObjectSpace(V(x, at.Y, z))
+			nearest = math.min(nearest, V(math.max(0, math.abs(o.X) - size.X), math.max(0, math.abs(o.Y) - size.Y), math.max(0, math.abs(o.Z) - size.Z)).Magnitude)
+		end
+	end
+	return nearest
+end
+local function pondDistance(x: number, z: number): number -- to the shore, which wanders; negative in the water
+	return (V(x, 0, z) - POND).Magnitude - POND_RADIUS - math.noise(x / 17, z / 17, SEED + 3) * 9
+end
+local function inWood(at: Vector3): boolean
+	local wave = math.noise(at.X / 38, at.Z / 38, SEED) * 26 -- the edge comes and goes
+	return at.X < -20 + wave * 0.4 and at.Z > 20 - wave * 0.4 and at.Z - at.X > 118 + wave
+		and (at - GRAVES).Magnitude > 27
+		and (at - V(-62, 0, 40)).Magnitude > 30 -- the Council
+end
+
+local STEP, SIDE = 4, half / 4 + 2 -- terrain cells, and how many there are from the middle to under the walls
+local heights, built = {}, {}
+for i = -SIDE, SIDE - 1 do
+	heights[i], built[i] = {}, {}
+	for k = -SIDE, SIDE - 1 do
+		local x, z = (i + 0.5) * STEP, (k + 0.5) * STEP
+		local rim = half - math.max(math.abs(x), math.abs(z))
+		local d = builtDistance(x, z)
+		built[i][k] = d
+		if rim < 0 then
+			heights[i][k] = -0.35 -- hidden under the floor of the maze
+			continue
+		end
+		local free = smooth(1, FLAT, d) * smooth(20, 34, (V(x, 0, z) - GRAVES).Magnitude)
+		local worn = math.max(smooth(0, 16, pathDistance(x, z)), 0.35 * smooth(26, 70, math.min(V(x, 0, z).Magnitude, rim))) -- paths follow the ground a little, and are level at the Box and the doors
+		local roll = math.noise(x / 62, z / 62, SEED + 1) * 7 + math.noise(x / 24, z / 24, SEED + 2) * 2.2
+		local bank = smooth(34, 4, rim) * (2.2 + math.noise(x / 30, z / 30, SEED + 4) * 3)
+		local h = roll * smooth(2, 30, rim) * free * worn + math.max(0, bank) * free * worn
+		for _, m in muddy do -- the pens are only a little uneven
+			if math.abs(x - m[1]) < m[3] and math.abs(z - m[2]) < m[4] then
+				h *= 0.3
+			end
+		end
+		local shore = pondDistance(x, z)
+		h = h * smooth(2, 20, shore) - 7 * smooth(3, -9, shore)
+		heights[i][k] = h
+	end
+end
+local function groundAt(x: number, z: number): number
+	local u, v = x / STEP - 0.5, z / STEP - 0.5
+	local i, k = math.floor(u), math.floor(v)
+	local a, b = u - i, v - k
+	return (heights[i][k] * (1 - a) + heights[i + 1][k] * a) * (1 - b) + (heights[i][k + 1] * (1 - a) + heights[i + 1][k + 1] * a) * b
+end
+
+local function groundMaterial(x: number, z: number, i: number, k: number): Enum.Material
+	local patch, fine = math.noise(x / 26, z / 26, SEED + 6), math.noise(x / 9, z / 9, SEED + 7)
+	if pondDistance(x, z) < 3.5 + fine * 4 then
+		return Enum.Material.Mud
+	end
+	for _, m in muddy do
+		if math.abs(x - m[1]) < m[3] + 1 and math.abs(z - m[2]) < m[4] + 1 then
+			return if patch + fine * 0.6 > 0.42 then Enum.Material.Ground else Enum.Material.Mud
+		end
+	end
+	if built[i][k] < 2.5 + patch * 5 + fine * 3 or built[i][k] < 1.5 then -- bare and trodden round every building
+		return Enum.Material.Ground
+	end
+	if pathDistance(x, z) < fine * 3.5 + patch * 2 or V(x, 0, z).Magnitude < 27 + fine * 12 then
+		return Enum.Material.Ground
+	end
+	local at = V(x, 0, z)
+	if inWood(at) or (at - GRAVES).Magnitude < 27 then
+		return if patch + fine * 0.5 > 0.4 then Enum.Material.Ground else Enum.Material.LeafyGrass
+	end
+	return if patch + fine * 0.5 > 0.33 then Enum.Material.LeafyGrass else Enum.Material.Grass
+end
+
+local terrain = workspace.Terrain
+terrain:SetMaterialColor(Enum.Material.Grass, Color3.fromRGB(78, 88, 50))
+terrain:SetMaterialColor(Enum.Material.LeafyGrass, Color3.fromRGB(76, 84, 48))
+terrain:SetMaterialColor(Enum.Material.Ground, Color3.fromRGB(122, 102, 74))
+terrain:SetMaterialColor(Enum.Material.Mud, Color3.fromRGB(88, 70, 52))
+terrain.WaterColor, terrain.WaterTransparency, terrain.WaterReflectance = Color3.fromRGB(50, 62, 46), 0.35, 0.25
+terrain.Decoration, terrain.GrassLength = true, 0.35
+terrain.WaterWaveSize, terrain.WaterWaveSpeed = 0.05, 4
+do
+	local LOW, LAYERS = -16, 8
+	local DRAWN = 2 -- Studio draws solid ground this much above the fill it is given, but not water
+	local material, solid, liquid = {}, {}, {}
+	for i = -SIDE, SIDE - 1 do
+		local m, s, l = {}, {}, {}
+		for j = 1, LAYERS do
+			m[j], s[j], l[j] = {}, {}, {}
+		end
+		for k = -SIDE, SIDE - 1 do
+			local x, z = (i + 0.5) * STEP, (k + 0.5) * STEP
+			local kind = groundMaterial(x, z, i, k)
+			local wet = pondDistance(x, z) < 4
+			for j = 1, LAYERS do
+				local floor = LOW + (j - 1) * STEP
+				local fill = math.clamp((heights[i][k] - DRAWN - floor) / STEP, 0, 1)
+				local water = if wet then math.clamp((WATER - floor) / STEP, 0, 1) - fill else 0
+				local n = k + SIDE + 1
+				s[j][n], l[j][n] = fill, math.max(0, water)
+				m[j][n] = if fill > 0 then kind elseif water > 0 then Enum.Material.Water else Enum.Material.Air
+			end
+		end
+		table.insert(material, m)
+		table.insert(solid, s)
+		table.insert(liquid, l)
+	end
+	local reach = SIDE * STEP
+	terrain:WriteVoxelChannels(Region3.new(V(-reach, LOW, -reach), V(reach, LOW + LAYERS * STEP, reach)), STEP, { SolidMaterial = material, SolidOccupancy = solid, LiquidOccupancy = liquid })
+end
+
+-- TREES, BUSHES AND RUBBLE. They keep clear of everything built above
 local function free(at: Vector3, radius: number): boolean
 	if math.abs(at.X) > half - radius or math.abs(at.Z) > half - radius then
+		return false
+	end
+	if pathDistance(at.X, at.Z) < radius or pondDistance(at.X, at.Z) < radius then
 		return false
 	end
 	for _, p in blocked do
@@ -608,10 +748,27 @@ local function free(at: Vector3, radius: number): boolean
 	end
 	return true
 end
+-- pieces of the wall that came down long ago, half sunk in the bank
+local rubble = group("Rubble", glade)
+local fallen = 0
+for _ = 1, 400 do
+	local side, along = ageing:NextInteger(0, 3), ageing:NextNumber(-half + 20, half - 20)
+	local at = CFrame.Angles(0, side * math.pi / 2, 0) * V(along, 0, -half + ageing:NextNumber(12, 20))
+	if fallen < 13 and math.abs(along) > 34 and free(at, 5) then
+		fallen += 1
+		for n = 1, ageing:NextInteger(2, 4) do
+			local size = V(ageing:NextNumber(4, 9), ageing:NextNumber(2.5, 4), ageing:NextNumber(3, 7)) / n ^ 0.7
+			local spot = at + V(ageing:NextNumber(-4, 4), 0, ageing:NextNumber(-4, 4)) * (1 - 1 / n)
+			local piece = finish(part(rubble, "Piece", size, CFrame.new(spot + V(0, groundAt(spot.X, spot.Z) + size.Y * 0.15, 0)) * CFrame.Angles(ageing:NextNumber(-0.4, 0.4), ageing:NextNumber(0, 6), ageing:NextNumber(-0.4, 0.4)), CONCRETE, GREY), "MazeConcrete")
+			table.insert(blocked, piece)
+		end
+	end
+end
 local LEAVES = Enum.Material.LeafyGrass
 local planted = {}
 local function tree(parent: Instance, at: Vector3, tall: number, spread: number)
 	table.insert(planted, at)
+	at += V(0, groundAt(at.X, at.Z) - 0.6, 0)
 	local thick = tall / 15
 	part(parent, "Trunk", V(tall * 0.85, thick, thick), CFrame.new(at + V(0, tall * 0.42, 0)) * CFrame.Angles(0, rng:NextNumber(0, 6), math.pi / 2 + math.rad(rng:NextNumber(-4, 4))), Enum.Material.Wood, shade(BROWN, 0.4)).Shape = Enum.PartType.Cylinder
 	local green = shade(Color3.fromRGB(78, 98, 50), 0.4)
@@ -634,6 +791,7 @@ local function spaced(at: Vector3, distance: number): boolean
 	return true
 end
 local function bush(parent: Instance, at: Vector3)
+	at += V(0, groundAt(at.X, at.Z), 0)
 	local size = rng:NextNumber(2, 4.6)
 	for _ = 1, 2 do
 		local b = part(parent, "Bush", V(size, size * 0.7, size * 0.9), CFrame.new(at + V(rng:NextNumber(-1.2, 1.2), size * 0.25, rng:NextNumber(-1.2, 1.2))) * CFrame.Angles(rng:NextNumber(-0.3, 0.3), rng:NextNumber(0, 6), rng:NextNumber(-0.3, 0.3)), LEAVES, shade(Color3.fromRGB(88, 106, 54), 0.35))
@@ -643,17 +801,10 @@ end
 
 -- Deadheads: the wood in the south-west corner, dense enough to hide in, with the graves in a clearing
 local wood = group("Deadheads", glade)
-local GRAVES = V(-168, 0, 172)
 for i = 1, 11 do
 	local at = GRAVES + V((i % 4) * 9 - 14 + rng:NextNumber(-1, 1), 0, math.floor(i / 4) * 12 - 12 + rng:NextNumber(-1, 1))
 	part(wood, "Grave", V(3, 0.8, 7), CFrame.new(at + V(0, 0.4, 0)) * CFrame.Angles(0, math.rad(rng:NextNumber(-8, 8)), 0), DIRT, Color3.fromRGB(88, 70, 50))
 	part(wood, "Marker", V(1.8, 3.4, 0.4), CFrame.new(at + V(0, 1.7, -3.6)) * CFrame.Angles(math.rad(rng:NextNumber(-9, 9)), 0, math.rad(rng:NextNumber(-9, 9))), Enum.Material.Wood, BROWN)
-end
-local function inWood(at: Vector3): boolean
-	local wave = math.noise(at.X / 38, at.Z / 38, SEED) * 26 -- the edge comes and goes
-	return at.X < -20 + wave * 0.4 and at.Z > 20 - wave * 0.4 and at.Z - at.X > 118 + wave
-		and (at - GRAVES).Magnitude > 27
-		and (at - V(-62, 0, 40)).Magnitude > 30 -- the Council
 end
 for _ = 1, 9000 do
 	local at = V(rng:NextNumber(-half, -20), 0, rng:NextNumber(20, half))
@@ -688,6 +839,13 @@ for x = 0, 2 do
 		if free(at, 3) and spaced(at, 11) then
 			tree(groves, at, rng:NextNumber(12, 16), rng:NextNumber(10, 13))
 		end
+	end
+end
+for i = 0, 15 do -- and round the pond, but not where the path comes near and the animals drink
+	local angle = i / 16 * 2 * math.pi + rng:NextNumber(-0.15, 0.15)
+	local at = POND + V(math.cos(angle), 0, math.sin(angle)) * (POND_RADIUS + rng:NextNumber(5, 9))
+	if math.cos(angle) < 0.5 and free(at, 1) then
+		bush(groves, at)
 	end
 end
 -- bushes gather where nobody walks: by the walls and under the trees

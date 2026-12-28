@@ -2,7 +2,7 @@
 
 | Path | Contents |
 |---|---|
-| `studio/blockout.luau` | builds the Glade, its doors and the maze in `workspace.Map` |
+| `studio/blockout.luau` | builds the Glade, its doors and the maze in `workspace.Map`, and the ground of the Glade in Terrain |
 | `src/textures.py` | makes the wall and door textures |
 | `src/ivy.py` | renders the ivy cards in Blender 4.4 |
 | `textures/` | the finished images |
