@@ -1,6 +1,7 @@
 # Art binaries go to Git LFS
 *.blend filter=lfs diff=lfs merge=lfs -text
 *.fbx filter=lfs diff=lfs merge=lfs -text
+*.glb filter=lfs diff=lfs merge=lfs -text
 Art/**/*.png filter=lfs diff=lfs merge=lfs -text
 Art/**/*.gif filter=lfs diff=lfs merge=lfs -text
 

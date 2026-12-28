@@ -64,6 +64,12 @@ local IMAGES = {
 	ivy_hang = "95053440961427",
 	ivy_climb = "96473349781972",
 	ivy_clump = "113688670317940",
+	bark_color = "92335666279521",
+	bark_normal = "100083933927496",
+	boards_color = "99759686675690",
+	boards_normal = "80584794168503",
+	roof_color = "121624507627758",
+	leaves = "78700465324611",
 }
 local ageing = Random.new(SEED + 1) -- its own numbers, so the finish never moves the layout
 local MaterialService = game:GetService("MaterialService")
@@ -387,6 +393,69 @@ local function pathDistance(x: number, z: number): number -- to the edge of the 
 	return nearest
 end
 
+-- MODELS made in Blender by ../src. Each mesh: its id, its image, its size and where its centre is
+type Shape = { id: string, look: string, size: Vector3, centre: Vector3 }
+local SHAPES: { [string]: Shape } = {
+	TreeA_Wood = { id = "136679100496676", look = "bark", size = V(16.345, 33.4343, 17.9682), centre = V(-2.8697, 15.2172, 0.9647) },
+	TreeA_Leaves = { id = "140664924717955", look = "leaves", size = V(27.4665, 27.4646, 27.7179), centre = V(-3.1152, 25.6637, -0.2601) },
+	TreeB_Wood = { id = "133270944588944", look = "bark", size = V(14.9751, 36.7771, 15.3969), centre = V(-2.7646, 16.8886, 2.1451) },
+	TreeB_Leaves = { id = "76175714289853", look = "leaves", size = V(27.8649, 29.9543, 29.585), centre = V(-3.1407, 25.4829, 2.2854) },
+	TreeC_Wood = { id = "102222617170018", look = "bark", size = V(19.0721, 33.5342, 16.5937), centre = V(4.9909, 15.2671, -3.894) },
+	TreeC_Leaves = { id = "119309456042967", look = "leaves", size = V(31.6623, 29.7185, 29.4015), centre = V(5.5662, 24.4059, -2.8412) },
+	Fruit_Wood = { id = "140515648130260", look = "bark", size = V(7.7721, 16.0951, 9.014), centre = V(0.1889, 6.5476, 1.0212) },
+	Fruit_Leaves = { id = "131724576619434", look = "leaves", size = V(14.5612, 14.4525, 16.0798), centre = V(0.6325, 10.6305, 1.0937) },
+	Old_Wood = { id = "105199583460629", look = "bark", size = V(37.0475, 68.6258, 41.0008), centre = V(1.4383, 32.8129, -5.1145) },
+	Old_Leaves = { id = "91931759837422", look = "leaves", size = V(54.3365, 61.2753, 58.3219), centre = V(0.7869, 44.4968, -6.5829) },
+	Bush_Leaves = { id = "140374615479604", look = "leaves", size = V(7.2687, 3.9271, 7.193), centre = V(0.1273, 0.5455, 0.4323) },
+	Home_Logs = { id = "88639038558517", look = "bark", size = V(73.7839, 45.7889, 59.5964), centre = V(2.1062, 21.8462, -5.0035) },
+	Home_Walls = { id = "111672737532366", look = "boards", size = V(74.0686, 55.7158, 51.6598), centre = V(-0.019, 27.6556, 0.0642) },
+	Home_Floors = { id = "140393648344752", look = "boards", size = V(73.4502, 15.1176, 58.2316), centre = V(2.7487, 7.5328, -5.4608) },
+	Home_Roofs = { id = "119679402408467", look = "roof", size = V(56.1425, 47.4189, 59.9637), centre = V(-5.9789, 33.212, -6.7077) },
+	Home_Poles = { id = "75594055855323", look = "boards", size = V(75.6517, 56.0406, 60.4476), centre = V(1.3219, 27.6177, -4.8477) },
+	Home_Inside = { id = "71016815214338", look = "boards", size = V(63.8393, 22.8412, 39.4314), centre = V(0.0001, 11.5823, 1.1991) },
+}
+local LOOKS = {
+	bark = { color = "bark_color", normal = "bark_normal" },
+	boards = { color = "boards_color", normal = "boards_normal" },
+	roof = { color = "roof_color", normal = "boards_normal", tints = { Color3.fromRGB(178, 172, 160) } },
+	leaves = { color = "leaves", leafy = true, tints = { Color3.fromRGB(168, 174, 150), Color3.fromRGB(144, 160, 128), Color3.fromRGB(176, 166, 126) } },
+}
+local AssetService = game:GetService("AssetService")
+local templates: { [string]: MeshPart } = {}
+local function mesh(parent: Instance, name: string, cf: CFrame, scale: Vector3, tint: number?): MeshPart
+	local shape = SHAPES[name]
+	local key = name .. (tint or 1)
+	if not templates[key] then
+		local look = LOOKS[shape.look]
+		local new = AssetService:CreateMeshPartAsync(Content.fromUri(`rbxassetid://{shape.id}`), {
+			CollisionFidelity = Enum.CollisionFidelity.Box,
+			RenderFidelity = if look.leafy then Enum.RenderFidelity.Precise else Enum.RenderFidelity.Automatic, -- simplified leaf cards leave holes
+		})
+		new.Name = name
+		new.Anchored, new.CanCollide, new.CanQuery, new.CanTouch = true, false, false, false
+		new.Material = if look.leafy then Enum.Material.Fabric else Enum.Material.Wood
+		local skin = Instance.new("SurfaceAppearance")
+		skin.ColorMap = image(look.color)
+		skin.RoughnessMap = image("concrete_roughness") -- matt all over; without a map leaves and wood mirror the sky
+		if look.normal then
+			skin.NormalMap = image(look.normal)
+		end
+		if look.leafy then
+			skin.AlphaMode = Enum.AlphaMode.Transparency
+		end
+		if look.tints then
+			skin.Color = look.tints[tint or 1]
+		end
+		skin.Parent = new
+		templates[key] = new
+	end
+	local p = templates[key]:Clone()
+	p.Size = shape.size * scale
+	p.CFrame = cf * CFrame.new(shape.centre * scale) * CFrame.Angles(0, math.pi, 0) -- Roblox turns a glTF mesh to face the other way
+	p.Parent = parent
+	return p
+end
+
 -- BUILDINGS. frame is the middle of the floor; the doorway looks along its LookVector
 local function shell(parent: Instance, frame: CFrame, size: Vector3, doorWidth: number, material: Enum.Material, color: Color3, windows: boolean?)
 	local w, h, d = size.X, size.Y, size.Z
@@ -432,36 +501,139 @@ for _, s in { -1, 1 } do
 	part(box, "Rim", V(2, 1, 26), CFrame.new(s * 14, 0.5, 0), Enum.Material.Metal, Color3.fromRGB(84, 80, 74))
 end
 
--- Homestead: grew one floor at a time, so its floors do not line up. Two floors to live in, under a crooked loft
+-- Homestead: grew one floor at a time, so its floors do not line up. Two floors to live in, under a crooked loft.
+-- The boxes are what you bump into; they cannot be seen, the model is laid over them
+-- HOMESTEAD BOXES, written by ../src/homestead.py: name, position, size, orientation
+local HOME_BOXES = {
+	{ "Wall", 29.75, 7, -21.25, 6.5, 14, 1.5, -0, 180, 0 },
+	{ "Wall", 24, 1.8, -21.25, 5, 3.6, 1.5, -0, 180, 0 },
+	{ "Wall", 24, 11.1, -21.25, 5, 5.8, 1.5, -0, 180, 0 },
+	{ "Wall", 19.25, 7, -21.25, 4.5, 14, 1.5, -0, 180, 0 },
+	{ "Wall", 14.5, 1.8, -21.25, 5, 3.6, 1.5, -0, 180, 0 },
+	{ "Wall", 14.5, 11.1, -21.25, 5, 5.8, 1.5, -0, 180, 0 },
+	{ "Wall", 8.5, 7, -21.25, 7, 14, 1.5, -0, 180, 0 },
+	{ "Wall", 0, 11.5, -21.25, 10, 5, 1.5, -0, 180, 0 },
+	{ "Wall", -9.25, 7, -21.25, 8.5, 14, 1.5, -0, 180, 0 },
+	{ "Wall", -17, 1.8, -21.25, 7, 3.6, 1.5, -0, 180, 0 },
+	{ "Wall", -17, 11.1, -21.25, 7, 5.8, 1.5, -0, 180, 0 },
+	{ "Wall", -26.75, 7, -21.25, 12.5, 14, 1.5, -0, 180, 0 },
+	{ "Wall", -27.25, 7, 21.25, 11.5, 14, 1.5, -0, 0, 0 },
+	{ "Wall", -19, 1.8, 21.25, 5, 3.6, 1.5, -0, 0, 0 },
+	{ "Wall", -19, 11.1, 21.25, 5, 5.8, 1.5, -0, 0, 0 },
+	{ "Wall", -8.5, 7, 21.25, 16, 14, 1.5, -0, 0, 0 },
+	{ "Wall", 3, 1.8, 21.25, 7, 3.6, 1.5, -0, 0, 0 },
+	{ "Wall", 3, 11.1, 21.25, 7, 5.8, 1.5, -0, 0, 0 },
+	{ "Wall", 13, 7, 21.25, 13, 14, 1.5, -0, 0, 0 },
+	{ "Wall", 22, 1.8, 21.25, 5, 3.6, 1.5, -0, 0, 0 },
+	{ "Wall", 22, 11.1, 21.25, 5, 5.8, 1.5, -0, 0, 0 },
+	{ "Wall", 28.75, 7, 21.25, 8.5, 14, 1.5, -0, 0, 0 },
+	{ "Wall", 32.25, 7, 4.5, 35, 14, 1.5, -0, 90, 0 },
+	{ "Wall", 32.25, 1.8, -15.5, 5, 3.6, 1.5, -0, 90, 0 },
+	{ "Wall", 32.25, 11.1, -15.5, 5, 5.8, 1.5, -0, 90, 0 },
+	{ "Wall", 32.25, 7, -20, 4, 14, 1.5, -0, 90, 0 },
+	{ "Wall", -32.25, 7, -11.5, 21, 14, 1.5, -0, -90, 0 },
+	{ "Wall", -32.25, 1.8, 2, 6, 3.6, 1.5, -0, -90, 0 },
+	{ "Wall", -32.25, 11.1, 2, 6, 5.8, 1.5, -0, -90, 0 },
+	{ "Wall", -32.25, 7, 13.5, 17, 14, 1.5, -0, -90, 0 },
+	{ "Floor", 0, 0.05, 0, 66, 0.6, 44, -0, 0, 0 },
+	{ "Deck", 0, 14.5, 0, 68, 1, 46, -0, 0, 0 },
+	{ "Post", -16, 6.8, 0, 1.4, 13, 1.4, -0, 0, 0 },
+	{ "Post", 16, 6.8, 0, 1.4, 13, 1.4, -0, 0, 0 },
+	{ "Wall", 16.786, 21, 10.631, 15.5, 12, 1, -0, 91.5, 0 },
+	{ "Wall", 16.492, 25.3, -0.615, 7, 3.4, 1, -0, 91.5, 0 },
+	{ "Wall", 16.335, 21, -6.613, 5, 12, 1, -0, 91.5, 0 },
+	{ "Wall", 16.204, 16.8, -11.611, 5, 3.6, 1, -0, 91.5, 0 },
+	{ "Wall", 16.204, 25.1, -11.611, 5, 3.8, 1, -0, 91.5, 0 },
+	{ "Wall", 16.067, 21, -16.86, 5.5, 12, 1, -0, 91.5, 0 },
+	{ "Wall", -30.888, 21, -14.505, 7.75, 12, 1, -0, -88.5, 0 },
+	{ "Wall", -30.728, 16.8, -8.382, 4.5, 3.6, 1, -0, -88.5, 0 },
+	{ "Wall", -30.728, 25.1, -8.382, 4.5, 3.8, 1, -0, -88.5, 0 },
+	{ "Wall", -30.515, 21, -0.26, 11.75, 12, 1, -0, -88.5, 0 },
+	{ "Wall", -30.283, 16.8, 8.612, 6, 3.6, 1, -0, -88.5, 0 },
+	{ "Wall", -30.283, 25.1, 8.612, 6, 3.8, 1, -0, -88.5, 0 },
+	{ "Wall", -30.099, 21, 15.61, 8, 12, 1, -0, -88.5, 0 },
+	{ "Wall", -26.259, 21, 19.011, 8.5, 12, 1, -0, 1.5, 0 },
+	{ "Wall", -19.511, 16.8, 18.834, 5, 3.6, 1, -0, 1.5, 0 },
+	{ "Wall", -19.511, 25.1, 18.834, 5, 3.8, 1, -0, 1.5, 0 },
+	{ "Wall", -8.515, 21, 18.546, 17, 12, 1, -0, 1.5, 0 },
+	{ "Wall", 2.481, 16.8, 18.258, 5, 3.6, 1, -0, 1.5, 0 },
+	{ "Wall", 2.481, 25.1, 18.258, 5, 3.8, 1, -0, 1.5, 0 },
+	{ "Wall", 11.228, 21, 18.029, 12.5, 12, 1, -0, 1.5, 0 },
+	{ "Wall", 10.759, 21, -18.971, 11.5, 12, 1, -0, -178.5, 0 },
+	{ "Wall", 2.512, 16.8, -18.755, 5, 3.6, 1, -0, -178.5, 0 },
+	{ "Wall", 2.512, 25.1, -18.755, 5, 3.8, 1, -0, -178.5, 0 },
+	{ "Wall", -8.984, 21, -18.454, 18, 12, 1, -0, -178.5, 0 },
+	{ "Wall", -20.48, 16.8, -18.153, 5, 3.6, 1, -0, -178.5, 0 },
+	{ "Wall", -20.48, 25.1, -18.153, 5, 3.8, 1, -0, -178.5, 0 },
+	{ "Wall", -27.228, 21, -17.977, 8.5, 12, 1, -0, -178.5, 0 },
+	{ "Roof", -7.281, 33.5, -10.746, 52, 13, 21.5, -0, 1.5, 0 },
+	{ "Roof", -6.719, 33.5, 10.746, 52, 13, 21.5, -0, -178.5, 0 },
+	{ "Loft", -15.369, 35.492, -1.968, 20, 17, 26, -0, 5, 2.5 },
+	{ "Roof", -22.22, 49.705, -1.368, 30, 12, 12.5, -2.5, 95, 0 },
+	{ "Roof", -9.779, 50.251, -2.457, 30, 12, 12.5, 2.5, -85, -0 },
+	{ "Rail", 33.4, 16.8, -5.5, 0.6, 3.6, 34.4, -0, 0, 0 },
+	{ "Rail", 25.8, 16.8, -22.4, 15.8, 3.6, 0.6, -0, 0, 0 },
+	{ "Rail", 25.8, 16.8, 22.4, 15.8, 3.6, 0.6, -0, 0, 0 },
+	{ "Step", 36.6, 0.5, -7.5, 5, 1, 2, -0, 0, 0 },
+	{ "Step", 36.6, 1.5, -6, 5, 1, 2, -0, 0, 0 },
+	{ "Step", 36.6, 2.5, -4.5, 5, 1, 2, -0, 0, 0 },
+	{ "Step", 36.6, 3.5, -3, 5, 1, 2, -0, 0, 0 },
+	{ "Step", 36.6, 4.5, -1.5, 5, 1, 2, -0, 0, 0 },
+	{ "Step", 36.6, 5.5, 0, 5, 1, 2, -0, 0, 0 },
+	{ "Step", 36.6, 6.5, 1.5, 5, 1, 2, -0, 0, 0 },
+	{ "Step", 36.6, 7.5, 3, 5, 1, 2, -0, 0, 0 },
+	{ "Step", 36.6, 8.5, 4.5, 5, 1, 2, -0, 0, 0 },
+	{ "Step", 36.6, 9.5, 6, 5, 1, 2, -0, 0, 0 },
+	{ "Step", 36.6, 10.5, 7.5, 5, 1, 2, -0, 0, 0 },
+	{ "Step", 36.6, 11.5, 9, 5, 1, 2, -0, 0, 0 },
+	{ "Step", 36.6, 12.5, 10.5, 5, 1, 2, -0, 0, 0 },
+	{ "Step", 36.6, 13.5, 12, 5, 1, 2, -0, 0, 0 },
+	{ "Landing", 36.6, 14.5, 17, 5, 1, 8, -0, 0, 0 },
+	{ "Post", 38.5, 7, 20.4, 1, 14, 1, -0, 0, 0 },
+	{ "Rail", 38.8, 16.8, 17, 0.5, 3.6, 8, -0, 0, 0 },
+	{ "Rail", 36.6, 16.8, 20.9, 5, 3.6, 0.5, -0, 0, 0 },
+	{ "Floor", -4, 0.05, -28.6, 43, 0.6, 12, -0, 0, 0 },
+	{ "PorchRoof", -4, 11.2, -28.6, 44, 0.6, 14, -10, 0, 1 },
+	{ "PorchPost", -24, 5, -34, 1.1, 10, 1.1, -0, 0, 0 },
+	{ "PorchPost", -10.5, 5, -34, 1.1, 10, 1.1, -0, 0, 0 },
+	{ "PorchPost", 6.8, 5, -34, 1.1, 10, 1.1, -0, 0, 0 },
+	{ "PorchPost", 16.5, 5, -34, 1.1, 10, 1.1, -0, 0, 0 },
+	{ "Bunk", -28, 1.85, 19, 7.2, 0.6, 3.6, -0, 0, 0 },
+	{ "Bunk", -28, 5.75, 19, 7.2, 0.6, 3.6, -0, 0, 0 },
+	{ "Bunk", -12, 1.85, 19, 7.2, 0.6, 3.6, -0, 0, 0 },
+	{ "Bunk", -12, 5.75, 19, 7.2, 0.6, 3.6, -0, 0, 0 },
+	{ "Bunk", 12, 1.85, 19, 7.2, 0.6, 3.6, -0, 0, 0 },
+	{ "Bunk", 12, 5.75, 19, 7.2, 0.6, 3.6, -0, 0, 0 },
+	{ "Bunk", -30, 1.85, -9, 7.2, 0.6, 3.6, -0, 90, 0 },
+	{ "Bunk", -30, 5.75, -9, 7.2, 0.6, 3.6, -0, 90, 0 },
+	{ "Bunk", -30, 1.85, 11, 7.2, 0.6, 3.6, -0, 90, 0 },
+	{ "Bunk", -30, 5.75, 11, 7.2, 0.6, 3.6, -0, 90, 0 },
+	{ "Bunk", 30, 1.85, 10, 7.2, 0.6, 3.6, -0, 90, 0 },
+	{ "Bunk", 30, 5.75, 10, 7.2, 0.6, 3.6, -0, 90, 0 },
+	{ "Bunk", -15, 16.5, 10.5, 7.2, 0.6, 3.6, -0, 0, 0 },
+	{ "Bunk", -15, 20.4, 10.5, 7.2, 0.6, 3.6, -0, 0, 0 },
+	{ "Bunk", -24, 16.5, 15.8, 7.2, 0.6, 3.6, -0, 0, 0 },
+	{ "Bunk", -24, 20.4, 15.8, 7.2, 0.6, 3.6, -0, 0, 0 },
+	{ "Bunk", -28.6, 16.5, -4, 7.2, 0.6, 3.6, -0, 91.5, 0 },
+	{ "Bunk", -28.6, 20.4, -4, 7.2, 0.6, 3.6, -0, 91.5, 0 },
+	{ "Bunk", 4, 16.5, -16.6, 7.2, 0.6, 3.6, -0, 0, 0 },
+	{ "Bunk", 4, 20.4, -16.6, 7.2, 0.6, 3.6, -0, 0, 0 },
+	{ "Table", 18, 1.95, -8, 11, 3.2, 5.2, -0, 4, 0 },
+	{ "Bench", 17.693, 1.25, -12.389, 10, 1.8, 1.5, -0, 4, 0 },
+	{ "Bench", 18.307, 1.25, -3.611, 10, 1.8, 1.5, -0, 4, 0 },
+}
+-- END OF HOMESTEAD BOXES
+local ROOF = Color3.fromRGB(82, 66, 48)
 local home = group("Homestead", glade)
 local homeFrame = CFrame.new(-150, 0, -152) * CFrame.Angles(0, math.rad(-160), 0)
-local ROOF = Color3.fromRGB(82, 66, 48)
-shell(home, homeFrame, V(66, 14, 44), 10, WOOD, BROWN, true)
-part(home, "Deck", V(68, 1, 46), homeFrame * CFrame.new(0, 14.5, 0), WOOD, shade(BROWN, 0.2))
-local upper = homeFrame * CFrame.new(-7, 15, 0) * CFrame.Angles(0, math.rad(-88.5), 0) -- its door opens on the terrace
-shell(home, upper, V(38, 12, 48), 7, WOOD, shade(BROWN, 0.2), true)
-gable(home, upper * CFrame.new(0, 12, 0) * CFrame.Angles(0, math.pi / 2, 0), 52, 13, 43, ROOF)
-local loft = homeFrame * CFrame.new(-15, 27, -2) * CFrame.Angles(0, math.rad(5), math.rad(2.5))
-part(home, "Loft", V(20, 17, 26), loft * CFrame.new(0, 8.5, 0), WOOD, shade(BROWN, 0.2))
-gable(home, loft * CFrame.new(0, 17, 0) * CFrame.Angles(0, math.pi / 2, 0), 30, 12, 25, ROOF)
--- terrace and the stairs up to it
-local rail = Enum.Material.Wood
-part(home, "Rail", V(0.6, 0.6, 34), homeFrame * CFrame.new(33.4, 18, -5.5), rail, BROWN)
-for _, s in { -1, 1 } do
-	part(home, "Rail", V(15, 0.6, 0.6), homeFrame * CFrame.new(26, 18, s * 22.4), rail, BROWN)
+for _, b in HOME_BOXES do
+	local cf = homeFrame * CFrame.new(b[2], b[3], b[4]) * CFrame.fromOrientation(math.rad(b[8]), math.rad(b[9]), math.rad(b[10]))
+	local solid = part(home, b[1], V(b[5], b[6], b[7]), cf, WOOD, BROWN, if b[1] == "Roof" then "WedgePart" else nil)
+	solid.Transparency = 1
+	solid.CastShadow = false
 end
-for _, z in { -22.4, -11, 0, 11.4, 22.4 } do
-	part(home, "RailPost", V(0.8, 3.4, 0.8), homeFrame * CFrame.new(33.4, 16.6, z), rail, BROWN)
-end
-for i = 1, 14 do
-	part(home, "Step", V(5, 1, 2), homeFrame * CFrame.new(36.6, i - 0.5, -9 + i * 1.5), WOOD, shade(BROWN, 0.25))
-end
-part(home, "Landing", V(5, 1, 8), homeFrame * CFrame.new(36.6, 14.5, 17), WOOD, BROWN)
-part(home, "LandingPost", V(1, 14, 1), homeFrame * CFrame.new(38.4, 7, 20), rail, BROWN)
--- porch
-part(home, "PorchRoof", V(44, 0.6, 14), homeFrame * CFrame.new(-4, 11.2, -28.6) * CFrame.Angles(math.rad(-10), 0, math.rad(1)), WOOD, ROOF)
-for _, x in { -24, -10.5, 3, 16.5 } do
-	part(home, "PorchPost", V(1.1, 10, 1.1), homeFrame * CFrame.new(x, 5, -34) * CFrame.Angles(0, 0, math.rad(rng:NextNumber(-2, 2))), rail, BROWN)
+for _, name in { "Home_Logs", "Home_Walls", "Home_Floors", "Home_Roofs", "Home_Poles", "Home_Inside" } do
+	mesh(home, name, homeFrame, Vector3.one)
 end
 
 -- the Slammer: a small cell with a barred front
@@ -601,7 +773,7 @@ local GRAVES = V(-168, 0, 172)
 local POND, POND_RADIUS, WATER = V(52, 0, 98), 21, -1
 local blocked, footprints = {}, {}
 for _, p in glade:GetDescendants() do
-	if p:IsA("BasePart") and p.Name ~= "Ivy" then
+	if p:IsA("BasePart") and not p:IsA("MeshPart") and p.Name ~= "Ivy" then
 		table.insert(blocked, p)
 		if p.Position.Y - p.Size.Y / 2 < 4 and not p:IsDescendantOf(blocks) then
 			table.insert(footprints, p)
@@ -764,23 +936,21 @@ for _ = 1, 400 do
 		end
 	end
 end
-local LEAVES = Enum.Material.LeafyGrass
 local planted = {}
-local function tree(parent: Instance, at: Vector3, tall: number, spread: number)
+local KINDS = { TreeA = V(25, 34, 25), TreeB = V(25, 34, 25), TreeC = V(26, 34, 26), Fruit = V(13, 14, 13), Old = V(48, 62, 48) } -- spread and height as modelled
+local function tree(parent: Instance, at: Vector3, tall: number, spread: number, kind: string?)
 	table.insert(planted, at)
-	at += V(0, groundAt(at.X, at.Z) - 0.6, 0)
+	at += V(0, groundAt(at.X, at.Z) - 0.2, 0)
+	local name = kind or ({ "TreeA", "TreeB", "TreeC" })[rng:NextInteger(1, 3)]
 	local thick = tall / 15
-	part(parent, "Trunk", V(tall * 0.85, thick, thick), CFrame.new(at + V(0, tall * 0.42, 0)) * CFrame.Angles(0, rng:NextNumber(0, 6), math.pi / 2 + math.rad(rng:NextNumber(-4, 4))), Enum.Material.Wood, shade(BROWN, 0.4)).Shape = Enum.PartType.Cylinder
-	local green = shade(Color3.fromRGB(78, 98, 50), 0.4)
-	local turn = rng:NextNumber(0, 6)
-	for k = 1, 5 do -- a ring of leaf masses and one on top
-		local out = if k == 5 then 0 else spread * 0.27
-		local angle = turn + k * math.pi / 2 + rng:NextNumber(-0.4, 0.4)
-		local size = V(spread * rng:NextNumber(0.5, 0.68), tall * rng:NextNumber(0.26, 0.36), spread * rng:NextNumber(0.5, 0.68))
-		local y = if k == 5 then tall * 0.93 else tall * rng:NextNumber(0.62, 0.82)
-		local crown = part(parent, "Crown", size, CFrame.new(at + V(math.cos(angle) * out, y, math.sin(angle) * out)) * CFrame.Angles(rng:NextNumber(-0.35, 0.35), rng:NextNumber(0, 6), rng:NextNumber(-0.35, 0.35)), LEAVES, shade(green, 0.15))
-		crown.CanCollide = false
-	end
+	local trunk = part(parent, "Trunk", V(tall * 0.5, thick, thick), CFrame.new(at + V(0, tall * 0.25, 0)) * CFrame.Angles(0, 0, math.pi / 2), Enum.Material.Wood, BROWN)
+	trunk.Shape = Enum.PartType.Cylinder -- what you bump into; the model has no collisions
+	trunk.Transparency = 1
+	trunk.CastShadow = false
+	local scale = V(spread, tall, spread) / KINDS[name]
+	local stand = CFrame.new(at) * CFrame.Angles(0, rng:NextNumber(0, 2 * math.pi), 0)
+	mesh(parent, name .. "_Wood", stand, scale)
+	mesh(parent, name .. "_Leaves", stand, scale, rng:NextInteger(1, 3))
 end
 local function spaced(at: Vector3, distance: number): boolean
 	for _, other in planted do
@@ -791,12 +961,8 @@ local function spaced(at: Vector3, distance: number): boolean
 	return true
 end
 local function bush(parent: Instance, at: Vector3)
-	at += V(0, groundAt(at.X, at.Z), 0)
-	local size = rng:NextNumber(2, 4.6)
-	for _ = 1, 2 do
-		local b = part(parent, "Bush", V(size, size * 0.7, size * 0.9), CFrame.new(at + V(rng:NextNumber(-1.2, 1.2), size * 0.25, rng:NextNumber(-1.2, 1.2))) * CFrame.Angles(rng:NextNumber(-0.3, 0.3), rng:NextNumber(0, 6), rng:NextNumber(-0.3, 0.3)), LEAVES, shade(Color3.fromRGB(88, 106, 54), 0.35))
-		b.CanCollide = false
-	end
+	local size = rng:NextNumber(0.55, 1.25)
+	mesh(parent, "Bush_Leaves", CFrame.new(at + V(0, groundAt(at.X, at.Z), 0)) * CFrame.Angles(0, rng:NextNumber(0, 2 * math.pi), 0), V(size, size * rng:NextNumber(0.8, 1.2), size), rng:NextInteger(1, 3))
 end
 
 -- Deadheads: the wood in the south-west corner, dense enough to hide in, with the graves in a clearing
@@ -821,7 +987,7 @@ end
 
 -- groves against the walls, an old tree over the Homestead and the orchard by the Gardens
 local groves = group("Groves", glade)
-tree(groves, V(-212, 0, -196), 62, 48)
+tree(groves, V(-212, 0, -196), 62, 48, "Old")
 for _, g in { { -188, -216, 34, 9 }, { -68, -214, 30, 9 }, { 40, -220, 20, 4 }, { 222, -150, 26, 5 }, { 214, 32, 20, 5 }, { 212, 200, 30, 9 }, { 92, 218, 34, 8 }, { -222, -128, 20, 4 } } do
 	local left = g[4]
 	for _ = 1, 300 do
@@ -837,7 +1003,7 @@ for x = 0, 2 do
 	for z = 0, 3 do
 		local at = V(30 + x * 17 + rng:NextNumber(-2, 2), 0, -190 + z * 19 + rng:NextNumber(-2, 2))
 		if free(at, 3) and spaced(at, 11) then
-			tree(groves, at, rng:NextNumber(12, 16), rng:NextNumber(10, 13))
+			tree(groves, at, rng:NextNumber(12, 16), rng:NextNumber(10, 13), "Fruit")
 		end
 	end
 end

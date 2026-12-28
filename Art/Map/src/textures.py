@@ -1,6 +1,7 @@
-"""Makes the wall and door textures in ../textures. Run: python src/textures.py (from Art/Map)
+"""Makes the textures in ../textures. Run: python src/textures.py (from Art/Map)
 concrete_*, steel_*: tiling material maps. ivy_*: the cards ivy.py renders (run it first). face_*: see-through ageing laid over a whole wall face (40 x 90 studs),
-post_*: the same for the 16-stud ends, with the joints at the same heights."""
+post_*: the same for the 16-stud ends, with the joints at the same heights.
+bark_*: tiling, fissures run up the image. boards_*: eight strips of timber, see STRIPS in shape.py. leaves: the sheet leaves.py renders (run it first)."""
 import sys
 from pathlib import Path
 import numpy as np
@@ -146,9 +147,73 @@ def face(name, seed, width, px, seam):
     lay((28, 27, 23), np.exp(-up / 0.9) * 0.8)
     save(name, rgb, alpha)
 
-def ivy(kind):
-    """ivy.py leaves black under the see-through pixels; spreads the leaf colour there, so edges do not go dark"""
-    source = Image.open(OUT.parent / "out" / f"ivy_{kind}.png")
+def bark():
+    """old oak: hard plates longer than they are wide, with deep fissures between them"""
+    rng = np.random.default_rng(41)
+    warp_x, warp_y = (noise(rng, N, N, 9, octaves=6, gain=0.6) - 0.5) * 95, (noise(rng, N, N, 5) - 0.5) * 90
+    first, second = np.full((N, N), 9e9), np.full((N, N), 9e9)
+    tone = np.zeros((N, N))
+    yy, xx = np.mgrid[0:N, 0:N]
+    for cx, cy, t in zip(rng.uniform(0, N, 170), rng.uniform(0, N, 170), rng.random(170)):
+        dx = (xx + warp_x - cx + N / 2) % N - N / 2; dy = (yy + warp_y - cy + N / 2) % N - N / 2
+        d = np.hypot(dx, dy * 0.17)
+        nearer = d < first
+        second = np.where(nearer, first, np.minimum(second, d)); tone = np.where(nearer, t, tone); first = np.where(nearer, d, first)
+    plate = step(0, 20, second - first + (noise(rng, N, N, 30, 12, octaves=4) - 0.5) * 16) # some fissures close up
+    flakes, fine, big = noise(rng, N, N, 40, 9, octaves=4), noise(rng, N, N, 90, 60, octaves=3), noise(rng, N, N, 3)
+    rgb = (108 + (tone - 0.5) * 30 + (flakes - 0.5) * 52 + (fine - 0.5) * 26 + (big - 0.5) * 18)[..., None] * np.array([1.0, 0.9, 0.77])
+    rgb = mix(rgb, (50, 40, 31), (1 - plate) * 0.78)
+    rgb = mix(rgb, (116, 120, 98), step(0.62, 0.74, noise(rng, N, N, 8, octaves=6, gain=0.62)) * plate * 0.45) # lichen
+    rgb = mix(rgb, (66, 70, 40), step(0.55, 0.9, noise(rng, N, N, 6, octaves=7, gain=0.66)) * 0.3)
+    save("bark_color", rgb); normal("bark_normal", plate * 1.5 + flakes * 0.9 + fine * 0.3, 3.5)
+
+def timber(name, moss):
+    """eight strips, each tiling along the image: 0-4 weathered boards, 5 a darker one, 6 rough-cut end, 7 rope"""
+    rng = np.random.default_rng(52)
+    H8 = N // 8
+    rows, heights = [], []
+    for i in range(8):
+        v = np.arange(H8)[:, None] / H8; u = np.arange(N)[None] / N
+        if i == 7:
+            twist = np.abs(((u * 40 + v * 2.2) % 1) - 0.5) * 2; fibre = noise(rng, H8, N, 160, 12, octaves=2)
+            h = twist ** 0.6 + fibre * 0.3
+            rgb = (62 + 70 * twist + 34 * (fibre - 0.5))[..., None] * np.array([1, 0.88, 0.66])
+        elif i == 6:
+            h = noise(rng, H8, N, 120, 16, octaves=3); rgb = (66 + 44 * h)[..., None] * np.array([1, 0.84, 0.66])
+        else:
+            bend = (noise(rng, H8, N, 5, 2, octaves=3) - 0.5) * 0.35
+            knots = np.zeros((H8, N))
+            for _ in range(rng.integers(3, 6)):
+                kx, ky, r = rng.uniform(0, 1), rng.uniform(0.2, 0.8), rng.uniform(0.07, 0.14)
+                dx = ((u - kx + 0.5) % 1 - 0.5) * 8
+                d = np.hypot(dx * 0.6, v - ky) / r
+                bend = bend + np.exp(-(d / 2.2) ** 2) * (v - ky) * 1.6; knots = np.maximum(knots, step(1.0, 0.45, d))
+            lines = np.repeat(noise(rng, 512, 1, 1, 26, octaves=5, gain=0.7), 1, 1)[:, 0] # the growth rings, bent round the knots
+            grain = lines[np.clip(((v - bend * 0.6) * 380 + 60).astype(int), 0, 511)]
+            streak = noise(rng, H8, N, 7, 34, octaves=4, gain=0.65); fine = noise(rng, H8, N, 60, 60, octaves=2)
+            split = step(0.028, 0.0, np.abs(v - rng.uniform(0.25, 0.75) - bend * 0.5)) * step(0.45, 0.7, noise(rng, 1, N, 4, 1))
+            silver = noise(rng, H8, N, 3, 2, octaves=4)[..., None]
+            base = np.array([(116, 100, 82), (128, 112, 92), (104, 88, 70), (122, 110, 95), (110, 92, 70), (80, 66, 52)][i], float)
+            grey = np.full(3, base.mean() * 1.06)
+            rgb = (base * (1 - silver * 0.55) + grey * silver * 0.55) * (0.62 + 0.42 * grain + 0.34 * streak + 0.16 * (fine - 0.5))[..., None]
+            rgb = mix(rgb, (48, 34, 24), np.clip(knots * 0.75 + split * 0.9, 0, 0.92))
+            edge = step(0.09, 0.0, np.minimum(v, 1 - v)) * (0.4 + 0.6 * streak)
+            rgb = mix(rgb, (44, 36, 28), np.broadcast_to(edge, knots.shape) * 0.65)
+            if moss:
+                patch, tuft = noise(rng, H8, N, 9, 2, octaves=7, gain=0.7), noise(rng, H8, N, 150, 20, octaves=2)
+                rgb = rgb * 0.8
+                moss_rgb = np.array([62, 66, 32.0]) * (0.6 + 0.8 * tuft)[..., None]
+                cover = (step(0.5, 0.78, patch + (tuft - 0.5) * 0.18 + edge * 0.12) * 0.8)[..., None]
+                rgb = rgb * (1 - cover) + moss_rgb * cover
+            h = grain * 0.55 + streak * 0.6 - split * 1.2 - knots * 0.3 - edge * 0.4
+        rows.append(np.broadcast_to(rgb, (H8, N, 3))); heights.append(np.broadcast_to(h, (H8, N)))
+    save(f"{name}_color", np.concatenate(rows))
+    if not moss:
+        normal(f"{name}_normal", np.concatenate(heights), 2.6)
+
+def card(kind):
+    """the renders leave black under the see-through pixels; spreads the leaf colour there, so edges do not go dark"""
+    source = Image.open(OUT.parent / "out" / f"{kind}.png")
     data = np.asarray(source, float); a = data[..., 3:] / 255
     color, weight = data[..., :3] * a, a * 255
     filled = data[..., :3] * (a > 0.9); done = a[..., 0] > 0.9
@@ -157,11 +222,12 @@ def ivy(kind):
         total = blur(weight[..., 0]); spread = np.dstack([blur(color[..., i]) for i in range(3)]) / np.maximum(total, 1)[..., None] * 255
         ready = ~done & (total > 6)
         filled[ready] = spread[ready]; done |= ready
-    save(f"ivy_{kind}", filled, a[..., 0])
+    save(kind, filled, a[..., 0])
 
 OUT.mkdir(exist_ok=True)
 JOBS = {"concrete": concrete, "steel": steel, "face_a": lambda: face("face_a", 21, 40, 1024, True), "face_b": lambda: face("face_b", 22, 40, 1024, True),
         "face_c": lambda: face("face_c", 23, 40, 1024, True), "post_a": lambda: face("post_a", 31, 16, 512, False),
-        "ivy_hang": lambda: ivy("hang"), "ivy_climb": lambda: ivy("climb"), "ivy_clump": lambda: ivy("clump")}
+        "ivy_hang": lambda: card("ivy_hang"), "ivy_climb": lambda: card("ivy_climb"), "ivy_clump": lambda: card("ivy_clump"),
+        "bark": bark, "boards": lambda: timber("boards", False), "roof": lambda: timber("roof", True), "leaves": lambda: card("leaves")}
 for job in sys.argv[1:] or JOBS:
     JOBS[job]()
