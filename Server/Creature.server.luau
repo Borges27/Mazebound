@@ -6,6 +6,7 @@
 --   Radius (studs)        - how far it wanders from its starting point
 --   SightDistance (studs) - how close a player must be to be chased
 --   LoseDistance (studs)  - how far a player must get to be left alone
+--   TrackTime (seconds)   - how long it keeps after a player it cannot see, looking for a way round
 --   Damage                - health lost to a swipe or a sting
 --   StingChance (0-1)     - how often it attacks with the sting, which infects
 --   KillChance (0-1)      - how often it attacks with the slam, which kills; otherwise it swipes, which injures
@@ -16,6 +17,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
 local PlayerCondition = require(script.Parent.PlayerCondition)
+local Route = require(script.Parent.Route)
 local Surface = require(script.Parent.Surface)
 
 local model = workspace:WaitForChild("Creature") :: Model
@@ -70,6 +72,10 @@ root:SetNetworkOwner(nil)
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Exclude
 params.RespectCanCollide = true
+local touching = OverlapParams.new()
+touching.FilterType = Enum.RaycastFilterType.Exclude
+touching.RespectCanCollide = true
+touching.MaxParts = 1
 local function refreshFilter()
 	local ignore: { Instance } = { model }
 	for _, player in Players:GetPlayers() do
@@ -78,6 +84,7 @@ local function refreshFilter()
 		end
 	end
 	params.FilterDescendantsInstances = ignore
+	touching.FilterDescendantsInstances = ignore
 end
 
 local random = Random.new()
@@ -111,7 +118,9 @@ local COOLDOWN, ESCAPE_TIME = 2, 6
 -- keeps its Portuguese name ("claw"): the published attack animation finds the part by it
 local claw = model:FindFirstChild("Garra") :: BasePart
 
-local MEMORY = 3 -- seconds it keeps chasing without seeing the player
+local MEMORY = 3 -- seconds it keeps chasing an unseen player when there is no way to them
+local BODY_RADIUS = 14 -- room it needs on each side, legs included
+local route = Route.new(BODY_RADIUS, 12, params)
 local STOP_DISTANCE, RESUME_DISTANCE = 11, 15 -- stops next to the player; runs again when they move away
 local HORIZONTAL = Vector3.new(1, 0, 1)
 
@@ -157,6 +166,19 @@ local function canSee(point: Vector3): boolean
 	return workspace:Raycast(eye, point - eye, params) == nil
 end
 
+-- nothing in the way of the whole body, not just of its middle
+local function clearWay(goal: Vector3): boolean
+	local way = (goal - position) * HORIZONTAL
+	local length = math.min(way.Magnitude - STOP_DISTANCE, 500)
+	if length <= 0 then
+		return true
+	end
+	local start = CFrame.lookAlong(position + Vector3.yAxis * SENSOR_HEIGHT, way)
+	local size = Vector3.new(BODY_RADIUS * 2 - 2, 4, 1)
+	-- the cast ignores what it already touches at the start, so a corner right beside it is checked apart
+	return #workspace:GetPartBoundsInBox(start, size, touching) == 0 and workspace:Blockcast(start, size, way.Unit * length, params) == nil
+end
+
 local function updatePrey(): Vector3?
 	local now = os.clock()
 	if prey then
@@ -165,12 +187,13 @@ local function updatePrey(): Vector3?
 			if canSee(point) then
 				lastSeen = now
 			end
-			if now - lastSeen <= MEMORY then
+			if now - lastSeen <= (if route.noWay then MEMORY else setting("TrackTime", 10)) then
 				return point
 			end
 		end
 		prey = nil
 		waiting = false
+		route:reset()
 		pickTarget()
 	end
 	local best, bestDistance = nil :: Vector3?, setting("SightDistance", 60)
@@ -182,6 +205,9 @@ local function updatePrey(): Vector3?
 				best, bestDistance, prey, lastSeen = point, distance, player, now
 			end
 		end
+	end
+	if best then
+		route:reset()
 	end
 	return best
 end
@@ -787,15 +813,16 @@ RunService.Heartbeat:Connect(function(dt: number)
 	local now = os.clock()
 	local preyPoint = updatePrey()
 	local gap = if preyPoint then ((preyPoint - position) * HORIZONTAL).Magnitude else 0
+	local seen = preyPoint ~= nil and canSee(preyPoint)
 	if canClimb then
-		if preyPoint and prey and now >= nextPounce and gap > POUNCE_NEAR and gap < POUNCE_FAR and canSee(preyPoint) then
+		if preyPoint and prey and now >= nextPounce and gap > POUNCE_NEAR and gap < POUNCE_FAR and seen then
 			nextPounce = now + 2
 			if random:NextNumber() < setting("PounceChance", 0.35) and pounceLanding(preyPoint) then
 				task.spawn(pounce, prey)
 				return
 			end
 		end
-		if now >= nextClimb and (not preyPoint or gap > POUNCE_NEAR) then
+		if now >= nextClimb and (not preyPoint or (seen and gap > POUNCE_NEAR)) then
 			nextClimb = now + (if preyPoint then 2 else 5)
 			if random:NextNumber() < setting("ClimbChance", 0.5) then
 				approach = findWall(if preyPoint then 35 else 60)
@@ -809,6 +836,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 	local goal = if approach then approach.spot else preyPoint or target
 	local toGoal = (goal - position) * HORIZONTAL
 	local distance = toGoal.Magnitude
+	local detour = false -- following a way round something
 	if approach then
 		waiting = false
 		if distance < 2.5 then
@@ -831,10 +859,22 @@ RunService.Heartbeat:Connect(function(dt: number)
 			return
 		end
 	elseif preyPoint then
-		waiting = distance < (if waiting then RESUME_DISTANCE else STOP_DISTANCE)
+		waiting = seen and distance < (if waiting then RESUME_DISTANCE else STOP_DISTANCE)
 	elseif distance < 16 then -- larger than the turning radius when running
+		route:reset()
 		pickTarget()
 		return
+	end
+	if not approach and not waiting and not (if preyPoint then seen and (gap < RESUME_DISTANCE or clearWay(goal)) else clearWay(goal)) then
+		local point = route:follow(position, goal)
+		if point then
+			detour = true
+			toGoal = (point - position) * HORIZONTAL
+			distance = toGoal.Magnitude
+		elseif route.noWay and not preyPoint then
+			route:reset()
+			pickTarget()
+		end
 	end
 
 	local difference = math.atan2(-toGoal.X, -toGoal.Z) - yaw
@@ -846,7 +886,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 
 	-- next to the player: attacks if within reach; backs off if they are too close to grab
 	local speed = if running then runSpeed else walkSpeed
-	if approach then
+	if approach or detour then
 		speed *= math.clamp(math.cos(difference), 0.1, 1) -- slows down to turn instead of circling the spot
 	end
 	if waiting then
@@ -862,29 +902,31 @@ RunService.Heartbeat:Connect(function(dt: number)
 		end
 		speed = -walkSpeed
 	end
-	play(if running then run else walk)
-	if waiting then
-		walk:AdjustSpeed(-1)
-	elseif not running then
-		walk:AdjustSpeed(1)
-	end
-
 	-- near the player, only look as far as them, so a wall behind them does not stop it
 	local ahead = forward * math.sign(speed)
-	local reach = if waiting then 18 elseif preyPoint or approach then math.min(FRONT_REACH, distance) else FRONT_REACH
+	local reach = if waiting then 18 elseif preyPoint or approach or detour then math.min(FRONT_REACH, distance) else FRONT_REACH
 	local blocked = workspace:Raycast(position + Vector3.yAxis * SENSOR_HEIGHT, ahead * reach, params)
 	local nextPosition = position + forward * speed * dt
 	local ground = workspace:Raycast(nextPosition + ahead * 4 + Vector3.yAxis * 10, -Vector3.yAxis * 30, params)
 	if blocked or not ground then
 		if approach then
 			approach = nil
-		elseif preyPoint then
+		elseif preyPoint and not detour then
 			play(nil) -- waits facing the obstacle until it sees them again or gives up
 		else
-			yaw += maxTurn * 2 -- turns on the spot until the way is clear
-			pickTarget()
+			play(if running then run else walk)
+			if not detour and not route.searching then
+				yaw += maxTurn * 2 -- turns on the spot until the way is clear
+				pickTarget()
+			end
 		end
 	else
+		play(if running then run else walk)
+		if waiting then
+			walk:AdjustSpeed(-1)
+		elseif not running then
+			walk:AdjustSpeed(1)
+		end
 		local height = position.Y + (ground.Position.Y - position.Y) * math.min(1, dt * 6)
 		position = Vector3.new(nextPosition.X, height, nextPosition.Z)
 	end
