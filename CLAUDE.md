@@ -78,13 +78,79 @@ Initial proposed distribution:
 | Keepers | 3 |
 | Runners | 5 |
 | Builders | 2 |
-| Farmers | 3 |
+| Farmers | 2 |
 | Medics | 2 |
 | Cooks | 2 |
 | Maintainers | 2 |
 | **Total** | **20** |
 
 The number of players assigned to each profession should be configurable.
+
+This is the distribution of a full lobby. Smaller lobbies follow the rules in "Smaller Lobbies" below.
+
+### Smaller Lobbies
+
+A session must be completable with any lobby from 6 to 20 players. All numbers in this section are initial values.
+
+**Starting.** The session starts when the lobby is full, or when the lobby countdown ends with at least 6 players. With fewer than 6, the lobby keeps waiting. If players leave after the start, the session continues.
+
+**Slot order.** Slots open in a fixed order, so the most necessary work is always covered first. A lobby of N players uses the first N slots, and which player gets which slot is still random.
+
+| Slot | Position | Slot | Position |
+|---:|---|---:|---|
+| 1 | Runner | 11 | Runner |
+| 2 | Medic | 12 | Farmer |
+| 3 | Builder | 13 | Cook |
+| 4 | Farmer | 14 | Maintainer |
+| 5 | Runner | 15 | Runner |
+| 6 | Runner | 16 | Leader |
+| 7 | Cook | 17 | Second-in-Command |
+| 8 | Maintainer | 18 | Keeper |
+| 9 | Medic | 19 | Keeper |
+| 10 | Builder | 20 | Keeper |
+
+Resulting distributions:
+
+| Players | Runners | Medics | Builders | Farmers | Cooks | Maintainers | Leadership |
+|---:|---:|---:|---:|---:|---:|---:|---|
+| 6 | 3 | 1 | 1 | 1 | 0 | 0 | Titles |
+| 8 | 3 | 1 | 1 | 1 | 1 | 1 | Titles |
+| 10 | 3 | 2 | 2 | 1 | 1 | 1 | Titles |
+| 12 | 4 | 2 | 2 | 2 | 1 | 1 | Titles |
+| 15 | 5 | 2 | 2 | 2 | 2 | 2 | Titles |
+| 20 | 5 | 2 | 2 | 2 | 2 | 2 | 5 dedicated |
+
+**Leadership.** There is always a Leader and a Second-in-Command. When the lobby is too small for their dedicated slots, the position is a title held by a player who also has a profession. A Runner cannot hold either title, because the Leader is needed in the Glade. Keepers only exist when their slots are filled; without them, the Second-in-Command distributes the tasks.
+
+**Covering an empty profession.** No objective may depend on a profession that nobody has. A profession is empty when it has no living, active player: the slot never opened, or the player died, left or has been inactive for 2 minutes. Its work then passes to another profession, with the same tools, tasks and speed:
+
+| Empty profession | Covered by |
+|---|---|
+| Cook | Farmer |
+| Farmer | Cook |
+| Maintainer | Builder |
+| Builder | Maintainer |
+| Medic | Farmer |
+| Runner | A volunteer named by the Leader |
+
+- If the covering profession is also empty, any player can do the work at half speed.
+- While a profession has an active player, its work stays exclusive to it, so players still depend on each other.
+- If no Runner is left, the Leader has 20 seconds to name one. After that, the game picks a random living player, avoiding the Leader and the Second-in-Command when possible.
+- Whoever covers the Medic can carry the Revival Kit and join a rescue mission as its Medic.
+- The affected players are told what they now cover, and the tasks appear on their board.
+
+**Scaling.** Fewer players must mean less work and less danger, not the same session with fewer hands.
+
+| What scales | 6-9 players | 10-14 players | 15-20 players |
+|---|---:|---:|---:|
+| Task amounts and construction costs | 50% | 75% | 100% |
+| Grievers in the Breach | 3 | 5 | 8 |
+
+- The band is recalculated at the start of each phase from the living, active players.
+- The Alpha's health scales with the number of players fighting it when the fight starts, with a minimum of 2.
+- All four gates still open during the Breach. Only the number of Grievers changes.
+
+**Late arrivals.** Players who join before the Alpha phase arrive as Greenies and take the first unoccupied slot in the slot order. Later arrivals are spectators until the next session. A player who died and rejoins is still dead.
 
 ### Random Profession Assignment
 
@@ -324,7 +390,7 @@ Responsibilities:
 - Report problems to the Leader.
 - Coordinate resources and priorities.
 
-There are three Keepers in the proposed 20-player distribution.
+There are three Keepers in the proposed 20-player distribution. Lobbies with fewer than 18 players have none.
 
 They do not necessarily need to correspond one-to-one with every profession.
 
@@ -518,7 +584,7 @@ The objective is to recover the player's body and potentially bring them back to
 1. A Runner dies inside the maze.
 2. The Leader receives information about the death.
 3. The Leader decides whether to authorize a rescue mission.
-4. Runners and at least one Medic enter the maze.
+4. Runners and at least one Medic, or whoever covers the Medic, enter the maze.
 5. The team searches for the body.
 6. If the body is recoverable, the Medic may attempt a revival.
 7. The team must safely return to the Glade.
@@ -729,6 +795,7 @@ These rules should be respected when implementing systems.
 10. Professions must have meaningful tasks and responsibilities.
 11. The game should encourage cooperation between departments.
 12. The target session duration is approximately 30 minutes.
+13. A session must be completable with 6 to 20 players, and no objective may depend on an empty profession.
 
 ---
 
@@ -737,6 +804,8 @@ These rules should be respected when implementing systems.
 The following points still need to be discussed and finalized.
 
 - [ ] Exact method of selecting the Leader.
+- [ ] Lobby countdown duration.
+- [ ] Tested scaling values for smaller lobbies.
 - [ ] Exact probability values for Runner reputation.
 - [ ] Robux price and implementation of Runner priority.
 - [ ] When and how often the maze changes, and how much of it changes each time.
