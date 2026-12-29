@@ -996,3 +996,16 @@ The following construction and temperature decisions remain open:
 - [ ] Whether hot food provides warmth, recovery, or both.
 - [ ] How cold affects players during The Last Night and The Escape.
 
+
+---
+
+## 18. Player Characters
+
+All players use the **R15** rig with the **same body**: same height, same proportions and same collision box. R6 is not supported.
+
+This is what makes predefined animations work. With equal bodies, hands always meet the tool, the stretcher or the other player, and everyone fits through the same doors and corridors.
+
+- Players keep their own face, hair and skin color. Clothing can be replaced by the profession's uniform.
+- Character animations are made for this body only. The game's own animations replace the default idle, walk, run, jump and fall.
+- Player height is 5 studs. This is an initial value, and it must be final before animations that touch objects or other players are made.
+- The rig and the body are set in Studio's Avatar Settings window. Scripts cannot read or change those settings, so they must be checked in a playtest after any change.
