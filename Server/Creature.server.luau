@@ -284,6 +284,37 @@ local function stillThere(victim: Victim): boolean
 	return victim.player.Character == victim.character and victim.part:IsDescendantOf(workspace) and victim.humanoid.Health > 0
 end
 
+local GET_UP_TIME = 0.6
+
+-- lifts a player who is lying down back onto their feet. Handing control back while they still lie there
+-- makes the Humanoid trip: it bounces them off the ground and keeps them down for three more seconds.
+local function standUp(victim: Victim, floor: RaycastParams)
+	local part = victim.part
+	local from = part.CFrame
+	local ground = workspace:Raycast(from.Position + Vector3.yAxis, -Vector3.yAxis * 6, floor)
+	if not ground then
+		return -- still in the air: there is nothing to stand on
+	end
+	-- faces where the head points, or where the chest does if they are nearly upright
+	local facing = from.UpVector * HORIZONTAL
+	if facing.Magnitude < 0.3 then
+		facing = from.LookVector * HORIZONTAL
+	end
+	local standing = ground.Position + Vector3.yAxis * (victim.humanoid.HipHeight + part.Size.Y / 2)
+	local to = CFrame.lookAlong(standing, facing)
+	part.Anchored = true
+	local started = os.clock()
+	local alpha = 0
+	while alpha < 1 and stillThere(victim) do
+		RunService.Heartbeat:Wait()
+		alpha = math.min(1, (os.clock() - started) / GET_UP_TIME)
+		part.CFrame = from:Lerp(to, alpha * alpha * (3 - 2 * alpha))
+	end
+	part.Anchored = false
+	part.AssemblyLinearVelocity = Vector3.zero
+	part.AssemblyAngularVelocity = Vector3.zero
+end
+
 -- knocks the victim into the air and gets them back on their feet after landing
 local function launch(victim: Victim, velocity: Vector3, spin: Vector3)
 	local part, humanoid = victim.part, victim.humanoid
@@ -316,7 +347,9 @@ local function launch(victim: Victim, velocity: Vector3, spin: Vector3)
 	end
 	task.wait(0.9) -- stays down before getting up
 	if stillThere(victim) then
-		part.AssemblyAngularVelocity = Vector3.zero
+		standUp(victim, fall)
+	end
+	if stillThere(victim) then
 		humanoid.PlatformStand = false
 		part:SetNetworkOwner(victim.player)
 	end
