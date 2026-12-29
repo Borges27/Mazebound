@@ -421,6 +421,18 @@ The Leader and the Second-in-Command are chosen at random when the session begin
 
 The order in which players joined, reputation and purchases have no influence on this.
 
+### 5.5 Removing the Leader
+
+Players can call a meeting to remove the Leader. It never happens by itself. All numbers are initial values.
+
+1. The meeting is called at a fixed place in the middle of the Glade. Several players must press the button there within 10 seconds of each other: 2 players in lobbies of 6 to 9, and 3 in lobbies of 10 or more. One player alone can never call it.
+2. All living players vote for 20 seconds, wherever they are, including Runners in the maze.
+3. If more than half of the living players vote to remove the Leader, the Second-in-Command becomes the Leader and a new Second-in-Command is drawn. Not voting counts as keeping the Leader.
+4. The removed Leader stays in the session but cannot hold a leadership position again. If they had no profession, they join the one with the fewest living players.
+
+- There can be one meeting per chapter, whatever the result.
+- Meetings can be called during The Exploration, The Key and The Nightfall. They cannot be called during The Invasion or The Escape.
+
 ---
 
 ## 6. Task System
@@ -795,7 +807,7 @@ These rules should be respected when implementing systems.
 
 The following points still need to be discussed and finalized.
 
-- [ ] How to protect the session from a Leader who abuses the position.
+- [ ] Whether the Leader can execute an infected player at any stage or only when Critical.
 - [ ] Lobby countdown duration.
 - [ ] Tested scaling values for smaller lobbies.
 - [ ] Exact probability values for Runner reputation.
