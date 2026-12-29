@@ -1008,4 +1008,6 @@ This is what makes predefined animations work. With equal bodies, hands always m
 - Players keep their own face, hair and skin color. Clothing can be replaced by the profession's uniform.
 - Character animations are made for this body only. The game's own animations replace the default idle, walk, run, jump and fall.
 - Player height is 5.5 studs. It must not change after animations that touch objects or other players are made, because they would no longer line up.
-- The rig and the body are set in Studio's Avatar Settings window. Scripts cannot read or change those settings, so they must be checked in a playtest after any change.
+- Studio's Avatar Settings window fixes: R15, height 100% scaled to 5.5 studs, width 70%, head 95%, a single collider and the standard R15 animations. Scripts cannot read or change those settings, so check them in a playtest after any change.
+- `Server/CharacterSpawner.server.luau` fixes the rest on every spawn: body type 0, proportions 0, depth 85%, Roblox's basic torso, arms and legs, and one body scale. Avatar Settings counts the head in the height, so without that scale a tall head would mean a smaller body. The total height therefore varies slightly with the head shape. If the height in Avatar Settings changes, measure `BODY_SCALE` again.
+- That script also owns spawning and respawning. Automatic spawning is off, and other scripts must not load characters themselves.
