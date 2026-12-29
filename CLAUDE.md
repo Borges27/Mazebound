@@ -308,7 +308,7 @@ Responsibilities:
 - Prepare medicines.
 - Collect medicinal plants.
 - Monitor infected players.
-- Slow down infections.
+- Slow down infections and reinforce the ropes of infected players.
 - Keep and administer the antidote.
 - Prepare medical kits.
 - Manage the infirmary.
@@ -545,11 +545,13 @@ Characteristics:
 
 A player becomes infected after being stung by a Griever.
 
-The player must be transported to the infirmary.
+The player must reach the infirmary, walking or carried by another player.
+
+- If the chapter's objective is met, a stung player in the maze returns to the Glade with everyone else.
+- If the time runs out while they are still outside the Glade, they are lost in the maze and count as dead.
 
 Characteristics:
-- The player is isolated in quarantine.
-- They are placed in an infirmary bed.
+- The player is isolated in quarantine, in an infirmary bed.
 - Medics monitor their condition.
 - The infection progresses with the chapters, not with a clock.
 - The Leader must decide what happens to them.
@@ -566,11 +568,29 @@ The infection advances one stage at each jump between chapters:
 
 - An antidote cures the player at any stage before the outcome.
 - Medics can hold an infection at its current stage for one jump, once per player.
-- At the outcome, an untreated player has a 10% chance to recover. Otherwise they lose control: the player is dead for the rest of the session, and their character becomes a hostile that attacks the Glade.
+- At the outcome, an untreated player has a 10% chance to recover. Otherwise they lose control (see "Losing Control").
 
 `Server/PlayerCondition.luau` still follows the earlier design, with stages timed in seconds and a 35% chance to recover. It has to change when the chapter system is built.
 
-Losing control is what makes waiting a risk for everyone, and what gives the Leader a reason to consider an execution.
+#### In the Infirmary
+
+- **First stage:** the player is free inside the infirmary and helps the Medics with simple tasks.
+- **From Symptoms on:** the player is tied to the bed, because they may turn against the others. They can still talk to visitors.
+- **During The Escape** nobody is tied: infected players walk with the group.
+- Ropes delay the danger, they do not remove it. If the player loses control, the ropes hold for 60 seconds, or 120 if a Medic reinforced them. These are initial values.
+
+#### Losing Control
+
+The player dies and becomes a spectator. From that moment their character is an NPC controlled by the game, never by the player.
+
+- The change is visible: the body shakes, the player loses the controls little by little and sees the character get up without them. Only then do they become a spectator.
+- The NPC keeps the player's face, clothes and name.
+- It breaks free of the ropes, chases the nearest player and hits them.
+- It injures but never infects.
+- Two or three players together can defeat it. After that it cannot be cured or revived.
+- If an infected player leaves the session, their character stays and follows the same rules.
+
+This is what makes waiting a risk for everyone, and what gives the Leader a reason to consider an execution.
 
 #### The Antidote
 
@@ -597,6 +617,10 @@ The Leader has three possible decisions, and can change them until the outcome:
 - It takes nothing from the Runners, but the infection may reach its outcome.
 
 **Execute**
+- Possible at any stage of the infection.
+- The Leader announces it and a bell rings. The execution happens 30 seconds later, and the Leader can cancel it until then.
+- If players call a meeting to remove the Leader in that time, the execution waits for the result. If the Leader is removed, it is cancelled.
+- A chapter does not end while an execution is pending.
 - The infected player is eliminated.
 - This is a permanent decision.
 - The player cannot be recovered through a rescue mission.
@@ -807,7 +831,6 @@ These rules should be respected when implementing systems.
 
 The following points still need to be discussed and finalized.
 
-- [ ] Whether the Leader can execute an infected player at any stage or only when Critical.
 - [ ] Lobby countdown duration.
 - [ ] Tested scaling values for smaller lobbies.
 - [ ] Exact probability values for Runner reputation.
@@ -816,7 +839,7 @@ The following points still need to be discussed and finalized.
 - [ ] Exact Griever attack probabilities.
 - [ ] Tested number of antidotes and chance to recover without one.
 - [ ] Whether slowing an infection consumes specific resources.
-- [ ] Whether a player who loses control is played by the game or by the player.
+- [ ] Health and damage of a player who lost control.
 - [ ] Whether dead players can return as Greenies in a later chapter, and how that fits with rescue missions.
 - [ ] Alpha Griever health, attacks and mechanics.
 - [ ] Revival Kit mechanics and success probability.
