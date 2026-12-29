@@ -23,8 +23,9 @@ The main objective is to survive the Glade, discover how to escape the maze and 
 ### World Layout
 
 - **The Glade** is a square, open area in the center of the map where the players live. All settlement buildings are inside it.
-- **The Maze** surrounds the Glade on all four sides. Each side of the Glade has one gate.
-- **The maze changes over time.** Its layout is not fixed: walls move during the session, so routes that Runners know can close and new ones can open.
+- **The Maze** surrounds the Glade on all four sides. Each side of the Glade has one gate. One of them opens at the start; the other three only open for the Invasion.
+- **The exit** is a door in the outer part of the maze. It is the only way out, and it needs the Maze Key.
+- **The maze changes over time.** Its layout is not fixed: walls move between chapters, so routes that Runners know can close and new ones can open.
 
 ### Core Design Principles
 
@@ -44,24 +45,36 @@ A standard session should accommodate approximately **20 players**.
 
 The target session duration is approximately **30 minutes**.
 
-Each session follows a structured sequence of events.
+A session is a sequence of **chapters**, not one continuous stretch of time. Each chapter has one main event, and the story jumps forward between them: hours or days can pass.
 
-| Phase | Duration | Description |
-|---|---:|---|
-| The Arrival | 2 min | Players arrive and receive professions. |
-| The Glade | 6 min | Players organize the settlement and complete tasks. |
-| The Maze | 8 min | Runners explore the maze and search for clues. |
-| The Alpha | 4 min | Players confront the Alpha Griever and obtain the Maze Key. |
-| The Breach | 4 min | The Glade is invaded by Grievers. |
-| The Last Night | 2 min | Survivors prepare for the final escape. |
-| The Escape | 4 min | Players attempt to escape together. |
-| **Total** | **30 min** | |
+| Chapter | Moment | What happens | Duration |
+|---|---|---|---:|
+| 1. The Arrival | Morning | Professions are assigned and the first gate opens. | 2 min |
+| 2. The Exploration | Day | Runners explore the maze; the Glade produces and builds. | 7 min |
+| 3. The Key | Days later | Runners defeat the Alpha Griever and activate the exit. | 7 min |
+| 4. The Nightfall | Sunset, same day | Everyone is in the Glade for the last preparations. | 2 min |
+| 5. The Invasion | Night | The other three gates open and Grievers attack. | 5 min |
+| 6. The Escape | Dawn | The survivors cross the maze together and leave through the exit. | 5 min |
+| **Total** | | | **28 min** |
 
-These durations are initial targets, not strict limits. Some activities can happen simultaneously, and the session may take longer if players encounter difficulties.
+With the transitions, a session takes about 30 minutes. Durations are maximums and initial values.
+
+### Moving Between Chapters
+
+- The Exploration and The Key end when their objective is met or when their time runs out. The Escape ends when every living player is out or when its time runs out. The other chapters always last their full time.
+- When the objective of The Exploration or The Key is met, everyone gets a 30-second warning before the jump, to finish what they are doing.
+- A missed objective never stops the session. The next chapter starts in a worse situation instead.
+- During a jump the screen fades, a short text says how much time has passed, and living players wake up in the Glade.
+- If the objective was met, players in the maze bring back what they carry. If the time ran out, whoever is still outside the Glade loses it.
+- Resources, buildings, injuries, infections and maps carry over. Work done earlier must be felt in the Invasion and the Escape.
+- The maze changes during the jump, so walls never move with players inside.
+- A jump never heals or repairs anything by itself.
 
 ### Time of Day
 
-The hour changes during the session. A session covers one day and the morning after: the Arrival is in the morning, the sun sets during the Alpha, the Breach and the Last Night are in the dark, and the Escape begins at first light. The hours of each phase are in `Shared/Daylight.luau` and are initial values.
+Each chapter has its own hour: The Arrival is in the morning, The Exploration and The Key are in daylight, The Nightfall is at sunset, The Invasion is in the dark and The Escape begins at first light.
+
+`Shared/Daylight.luau` still follows the earlier design, a single continuous day. It has to change when the chapter system is built.
 
 ---
 
@@ -144,13 +157,14 @@ Resulting distributions:
 | What scales | 6-9 players | 10-14 players | 15-20 players |
 |---|---:|---:|---:|
 | Task amounts and construction costs | 50% | 75% | 100% |
-| Grievers in the Breach | 3 | 5 | 8 |
+| Grievers in the Invasion | 3 | 5 | 8 |
+| Antidotes hidden in the maze | 1 | 1 | 2 |
 
-- The band is recalculated at the start of each phase from the living, active players.
+- The band is recalculated at the start of each chapter from the living, active players. The number of antidotes is set once, when the session starts.
 - The Alpha's health scales with the number of players fighting it when the fight starts, with a minimum of 2.
-- All four gates still open during the Breach. Only the number of Grievers changes.
+- All four gates are still open during the Invasion. Only the number of Grievers changes.
 
-**Late arrivals.** Players who join before the Alpha phase arrive as Greenies and take the first unoccupied slot in the slot order. Later arrivals are spectators until the next session. A player who died and rejoins is still dead.
+**Late arrivals.** Players who join before The Key begins arrive as Greenies and take the first unoccupied slot in the slot order. Later arrivals are spectators until the next session. A player who died and rejoins is still dead.
 
 ### Random Profession Assignment
 
@@ -220,13 +234,14 @@ Runners are responsible for exploring the maze.
 They are the only profession specifically dedicated to discovering the maze's secrets and finding a way out.
 
 Responsibilities:
-- Enter the maze before its gates close.
+- Enter the maze through the open gate.
 - Explore corridors and discover new areas.
 - Map maze sections.
 - Search for clues and shortcuts.
 - Recover useful objects and resources.
 - Investigate unusual locations.
-- Return to the Glade before nightfall.
+- Return to the Glade before the chapter's time runs out.
+- Find antidotes and bring them back to the Glade.
 - Participate in special expeditions.
 - Fight and survive encounters with Grievers.
 
@@ -293,7 +308,8 @@ Responsibilities:
 - Prepare medicines.
 - Collect medicinal plants.
 - Monitor infected players.
-- Investigate possible cures.
+- Slow down infections.
+- Keep and administer the antidote.
 - Prepare medical kits.
 - Manage the infirmary.
 - Participate in rescue missions.
@@ -359,7 +375,8 @@ Responsibilities:
 - Coordinate the community.
 - Manage important decisions.
 - Authorize special expeditions.
-- Decide how to handle infected players.
+- Decide how to handle infected players, and who receives the antidote when there is not enough.
+- Decide how the Runners split their effort between the main objective, antidotes and rescues.
 - Authorize rescue missions.
 - Manage emergencies.
 - Set community priorities.
@@ -487,6 +504,7 @@ Proposed characteristics:
 - More dangerous attacks.
 - Requires cooperation to defeat.
 - Guards the Maze Key.
+- Its lair is found during The Exploration.
 
 The Alpha Griever does not necessarily require every Runner to participate. A smaller group should be able to confront it while other Runners explore or complete objectives.
 
@@ -522,40 +540,57 @@ Characteristics:
 - The player is isolated in quarantine.
 - They are placed in an infirmary bed.
 - Medics monitor their condition.
-- The infection progresses over time.
+- The infection progresses with the chapters, not with a clock.
 - The Leader must decide what happens to them.
 
-Possible infection stages:
+#### Progression
 
-1. Infection.
-2. Symptoms.
-3. Critical.
-4. Outcome.
+The infection advances one stage at each jump between chapters:
 
-The infection does not automatically mean death.
+| Stung during | Symptoms | Critical | Outcome |
+|---|---|---|---|
+| The Exploration | The Key | The Nightfall | Start of The Invasion |
+| The Key | The Nightfall | The Invasion | Start of The Escape |
+| The Invasion | The Escape | - | The session ends first |
+
+- An antidote cures the player at any stage before the outcome.
+- Medics can hold an infection at its current stage for one jump, once per player.
+- At the outcome, an untreated player has a 10% chance to recover. Otherwise they lose control: the player is dead for the rest of the session, and their character becomes a hostile that attacks the Glade.
+
+`Server/PlayerCondition.luau` still follows the earlier design, with stages timed in seconds and a 35% chance to recover. It has to change when the chapter system is built.
+
+Losing control is what makes waiting a risk for everyone, and what gives the Leader a reason to consider an execution.
+
+#### The Antidote
+
+The antidote is the only certain cure. It is hidden in the maze and it is rare: 1 in lobbies of up to 14 players, 2 in larger ones.
+
+- Only Runners find antidotes, or whoever covers for them. They can be picked up at any time, even when nobody is infected.
+- An antidote only counts once it reaches the infirmary, where it can be stored for later. Using it now or keeping it is a real choice.
+- If the carrier dies, the antidote stays with the body and can be recovered.
+- An antidote that was not found, or was lost, is hidden somewhere else in the next chapter that takes players into the maze, including The Escape.
+- A Medic, or whoever covers the Medic, administers it. During The Escape this can be done in the maze.
+- If there are more infected players than antidotes, the Leader decides who is cured.
+- Antidotes cannot be bought with Robux.
 
 #### Leader Decisions
 
-The Leader has three possible decisions:
+The Leader has three possible decisions, and can change them until the outcome:
 
-**Attempt Cure**
-- Keep the infected player alive.
-- Medics attempt to discover or administer a cure.
-- The player may recover.
+**Search for the Cure**
+- The Runners receive the objective of bringing an antidote. If one is already stored, the Medics administer it.
+- Time spent searching is time not spent on the chapter's main objective.
 
-**Continue Quarantine**
-- Keep the player isolated.
-- Give Medics more time to monitor the infection.
-- The infection may continue progressing.
+**Wait**
+- The player stays in quarantine and the Medics try to slow the infection.
+- It takes nothing from the Runners, but the infection may reach its outcome.
 
 **Execute**
 - The infected player is eliminated.
 - This is a permanent decision.
 - The player cannot be recovered through a rescue mission.
 
-A decision timer should prevent the entire session from becoming blocked if the Leader does not respond.
-
-The exact infection duration and treatment mechanics remain to be balanced.
+A decision timer prevents the session from becoming blocked. If the Leader does not respond, the decision is to wait.
 
 ### 8.3 Dead
 
@@ -565,7 +600,7 @@ Characteristics:
 - The player's body remains in the maze if they die there.
 - The player enters spectator mode.
 - A rescue mission may be authorized by the Leader.
-- The body may be recoverable for a limited time.
+- The body is recoverable until the end of the chapter in which the player died.
 
 Death caused by execution is permanent.
 
@@ -599,9 +634,9 @@ Conditions:
 - The body must still be recoverable.
 - The body must not have been destroyed.
 - The death must not have resulted from execution.
-- The rescue must happen within the recovery time limit.
+- The rescue must happen before the chapter ends.
 
-The probability of successful revival and the exact recovery window remain undecided.
+The probability of successful revival remains undecided.
 
 ### Rescue Mission Consequences
 
@@ -621,84 +656,59 @@ Directly selling revives for Robux is not currently the preferred approach. Coop
 
 ## 10. Main Storyline
 
-The main story is structured around discovering the Maze Key, opening the maze and escaping the Glade.
+The main story is structured around finding the Maze Key, activating the exit, surviving the night and escaping together.
 
 The story is inspired by the first Maze Runner movie, but specific gameplay events and explanations can be original to MAZEBOUND.
 
-### Phase 1 — The Arrival
+### Chapter 1 - The Arrival
 
 Players arrive at the Glade.
 
-- Players receive their professions.
+- Players receive their professions at random.
 - Leadership positions are assigned.
 - Players become familiar with the settlement.
-- The session begins.
+- The first of the four gates opens at the end of the chapter.
 
-### Phase 2 — The Glade
+### Chapter 2 - The Exploration
 
-Players begin working together.
+**Objective:** find the Alpha Griever's lair.
 
-- Professions start completing their tasks.
-- The community gathers resources.
-- Builders maintain the settlement.
-- Farmers produce food.
+- Runners explore and map the maze, and search for clues, resources and antidotes.
+- Builders maintain and expand the settlement.
+- Farmers and Cooks produce food.
 - Medics prepare medical supplies.
-- Runners prepare for expeditions.
+- Maintainers keep the Glade working.
 
-### Phase 3 — The Maze
+**If it fails:** the Runners start The Key without knowing where the lair is.
 
-Runners enter the maze.
+### Chapter 3 - The Key
 
-Their objectives include:
-- Discovering new areas.
-- Mapping corridors.
-- Finding clues.
-- Investigating unusual locations.
-- Locating the Alpha Griever.
+**Objective:** defeat the Alpha Griever, take the Maze Key and use it on the exit.
 
-The rest of the community continues maintaining the Glade.
+The key does not open the exit at once. It starts an old mechanism that needs the whole night to open the door, so nobody can leave before dawn. The same mechanism unlocks the gates of the Glade and wakes the Grievers.
 
-### Phase 4 — The Alpha
+The rest of the community prepares food, defenses and medical supplies, knowing that the night will be dangerous.
 
-Runners locate and confront the Alpha Griever.
+**If it fails:** the Invasion still happens. During The Escape the group must first take the key and activate the exit, which then opens within a few minutes, with Grievers behind them.
 
-The encounter should be a major challenge.
+### Chapter 4 - The Nightfall
 
-When the Alpha is defeated, it drops the Maze Key.
+Everyone is back in the Glade. The first gate no longer closes.
 
-The Runners must recover the key and return to the Glade.
+- Reinforce barricades and block entrances.
+- Treat the injured and decide about the infected.
+- Distribute food, firewood and tools.
+- The Leader assigns positions for the night.
 
-### Phase 5 — The First Door
+### Chapter 5 - The Invasion
 
-The Maze Key is brought to the main gate.
+The other three gates open, so all four are open and Grievers enter the Glade. This is mandatory and cannot be prevented.
 
-The Leader is called to the entrance.
-
-The Leader can decide when to use the key, allowing the community a short preparation period.
-
-However, opening the gate is mandatory for story progression.
-
-If the Leader does not act within the allowed time, the gate opens automatically.
-
-### Phase 6 — The Breach
-
-When the main gate opens, the other three gates of the Glade also open.
-
-This triggers a Griever invasion.
-
-The simultaneous opening of all four gates can be explained through an original central security mechanism connected to the maze.
-
-Opening the main gate triggers the system, causing all gates to unlock.
-
-This is a deliberate trap or security failure built into the maze.
-
-The invasion is mandatory and cannot be permanently prevented by the Leader.
-
-#### Profession Responsibilities During the Breach
+#### Profession Responsibilities During the Invasion
 
 | Profession | Responsibility |
 |---|---|
-| Runners | Distract Grievers, find escape routes and rescue trapped players. |
+| Runners | Distract Grievers and rescue trapped players. |
 | Builders | Reinforce barricades and block entrances. |
 | Farmers | Transport food and supplies. |
 | Medics | Treat injured players and assist infected players. |
@@ -706,31 +716,13 @@ The invasion is mandatory and cannot be permanently prevented by the Leader.
 | Maintainers | Repair defenses and transport resources. |
 | Leader | Coordinate the defense and make important decisions. |
 
-The objective is not to defend the Glade forever.
+The objective is to survive until dawn, when the Grievers retreat into the maze. The defenses decide how many people and supplies are lost, not whether the night ends.
 
-Players must survive the invasion until they can escape.
+### Chapter 6 - The Escape
 
-### Phase 7 — The Last Night
+**Objective:** cross the maze together and leave through the exit that the Runners activated.
 
-After the invasion, the remaining players regroup.
-
-They have a short period to prepare for the final escape.
-
-Objectives:
-- Treat surviving injured players.
-- Gather food and water.
-- Collect medical supplies.
-- Prepare tools.
-- Organize the surviving players.
-- Decide who will lead the escape.
-
-The Leader coordinates the remaining community.
-
-### Phase 8 — The Escape
-
-The following day, surviving players attempt to escape the maze.
-
-This must be a playable cooperative sequence, not simply a cutscene.
+This must be a playable cooperative sequence, not simply a cutscene. The group starts with the injuries, losses and supplies that the night left them.
 
 Possible responsibilities:
 - Runners lead the group.
@@ -746,9 +738,9 @@ The escape should include:
 - Possible alternative routes.
 - Decisions that affect survival.
 
-Players who successfully reach the destination complete the session.
+Players who successfully reach the exit complete the session.
 
-### Phase 9 — The End
+### The End
 
 Players who successfully escape receive their rewards.
 
@@ -788,14 +780,15 @@ These rules should be respected when implementing systems.
 3. Only the Leader can make the designated final decision regarding infected players.
 4. The Second-in-Command takes over when the Leader is unavailable.
 5. Keepers supervise departments rather than replacing the Leader.
-6. The four gates opening during The Breach is a mandatory story event.
-7. The Leader may delay opening the main gate briefly but cannot block the story indefinitely.
+6. One gate opens at the start. The other three opening during The Invasion is a mandatory story event.
+7. No decision or missed objective can block the story. The session always moves on to the next chapter.
 8. Rescue missions require authorization and involve real risks.
 9. Execution deaths cannot be reversed.
 10. Professions must have meaningful tasks and responsibilities.
 11. The game should encourage cooperation between departments.
 12. The target session duration is approximately 30 minutes.
 13. A session must be completable with 6 to 20 players, and no objective may depend on an empty profession.
+14. The antidote is rare, found only in the maze and never sold.
 
 ---
 
@@ -808,16 +801,15 @@ The following points still need to be discussed and finalized.
 - [ ] Tested scaling values for smaller lobbies.
 - [ ] Exact probability values for Runner reputation.
 - [ ] Robux price and implementation of Runner priority.
-- [ ] When and how often the maze changes, and how much of it changes each time.
-- [ ] How players are warned before the maze walls move.
+- [ ] How much of the maze changes between chapters.
 - [ ] Exact Griever attack probabilities.
+- [ ] Tested number of antidotes and chance to recover without one.
+- [ ] Whether slowing an infection consumes specific resources.
+- [ ] Whether a player who loses control is played by the game or by the player.
+- [ ] Whether dead players can return as Greenies in a later chapter, and how that fits with rescue missions.
 - [ ] Alpha Griever health, attacks and mechanics.
-- [ ] Infection duration and progression.
-- [ ] Whether infection treatment requires specific resources.
-- [ ] Rescue mission time limit.
 - [ ] Revival Kit mechanics and success probability.
 - [ ] Whether the body can be recovered in every death scenario.
-- [ ] Exact duration of the automatic gate-opening timer.
 - [ ] Final escape mechanics and possible failure conditions.
 - [ ] Rewards for successful escape.
 - [ ] Whether session duration can extend beyond 30 minutes.
@@ -841,9 +833,9 @@ Suggested initial implementation order:
 9. Injuries, infection and death.
 10. Infirmary and medical systems.
 11. Rescue missions.
-12. Alpha Griever and Maze Key.
-13. The Breach event.
-14. The Last Night and The Escape.
+12. Alpha Griever, Maze Key and the exit.
+13. The Nightfall and The Invasion.
+14. The Escape.
 15. Rewards, progression and monetization.
 
 The initial goal should be a functional playable session before implementing every advanced system.
@@ -961,7 +953,7 @@ Temperature should change during the session:
 
 Cold should not be extreme throughout the entire session. Since a normal session is expected to last approximately 30 minutes, the system should be most relevant during the night rather than constantly penalizing players.
 
-The **Last Night** is an especially suitable moment for cold to become an important survival challenge, just before the final escape.
+**The Nightfall** and **The Invasion** are the moments for cold to become an important survival challenge, just before the final escape.
 
 ### 16.4 Profession Responsibilities
 
@@ -990,11 +982,11 @@ The following construction and temperature decisions remain open:
 - [ ] Whether player-built structures disappear at the end of each session or persist between sessions.
 - [ ] Whether the pre-built infrastructure remains permanent.
 - [ ] Exact temperature thresholds and effects.
-- [ ] How quickly temperature changes during the day-night cycle.
+- [ ] The temperature of each chapter.
 - [ ] Whether clothing is a separate equipment system.
 - [ ] How campfires consume or require firewood.
 - [ ] Whether hot food provides warmth, recovery, or both.
-- [ ] How cold affects players during The Last Night and The Escape.
+- [ ] How cold affects players during The Invasion and The Escape.
 
 
 ---
