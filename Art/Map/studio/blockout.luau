@@ -398,15 +398,15 @@ end
 -- MODELS made in Blender by ../src. Each mesh: its id, its image, its size and where its centre is
 type Shape = { id: string, look: string, size: Vector3, centre: Vector3 }
 local SHAPES: { [string]: Shape } = {
-	TreeA_Wood = { id = "136679100496676", look = "bark", size = V(16.345, 33.4343, 17.9682), centre = V(-2.8697, 15.2172, 0.9647) },
+	TreeA_Wood = { id = "102772424972377", look = "bark", size = V(16.3456, 33.4335, 17.9654), centre = V(-2.8696, 15.2168, 0.9666) },
 	TreeA_Leaves = { id = "140664924717955", look = "leaves", size = V(27.4665, 27.4646, 27.7179), centre = V(-3.1152, 25.6637, -0.2601) },
-	TreeB_Wood = { id = "133270944588944", look = "bark", size = V(14.9751, 36.7771, 15.3969), centre = V(-2.7646, 16.8886, 2.1451) },
+	TreeB_Wood = { id = "121297705601746", look = "bark", size = V(14.9732, 36.7777, 15.3968), centre = V(-2.7653, 16.8889, 2.1451) },
 	TreeB_Leaves = { id = "76175714289853", look = "leaves", size = V(27.8649, 29.9543, 29.585), centre = V(-3.1407, 25.4829, 2.2854) },
-	TreeC_Wood = { id = "102222617170018", look = "bark", size = V(19.0721, 33.5342, 16.5937), centre = V(4.9909, 15.2671, -3.894) },
+	TreeC_Wood = { id = "120539082578775", look = "bark", size = V(19.0724, 33.5367, 16.5895), centre = V(4.9905, 15.2684, -3.894) },
 	TreeC_Leaves = { id = "119309456042967", look = "leaves", size = V(31.6623, 29.7185, 29.4015), centre = V(5.5662, 24.4059, -2.8412) },
-	Fruit_Wood = { id = "140515648130260", look = "bark", size = V(7.7721, 16.0951, 9.014), centre = V(0.1889, 6.5476, 1.0212) },
+	Fruit_Wood = { id = "88185747213266", look = "bark", size = V(7.7701, 16.0947, 9.0148), centre = V(0.1878, 6.5473, 1.0209) },
 	Fruit_Leaves = { id = "131724576619434", look = "leaves", size = V(14.5612, 14.4525, 16.0798), centre = V(0.6325, 10.6305, 1.0937) },
-	Old_Wood = { id = "105199583460629", look = "bark", size = V(37.0475, 68.6258, 41.0008), centre = V(1.4383, 32.8129, -5.1145) },
+	Old_Wood = { id = "103771807293958", look = "bark", size = V(37.0515, 68.6271, 40.9923), centre = V(1.4372, 32.8136, -5.1189) },
 	Old_Leaves = { id = "91931759837422", look = "leaves", size = V(54.3365, 61.2753, 58.3219), centre = V(0.7869, 44.4968, -6.5829) },
 	Bush_Leaves = { id = "140374615479604", look = "leaves", size = V(7.2687, 3.9271, 7.193), centre = V(0.1273, 0.5455, 0.4323) },
 	Kitchen_Logs = { id = "120970239848620", look = "bark", size = V(40.9313, 13.3262, 32.6154), centre = V(-0.0211, 5.8567, -3.5027) },

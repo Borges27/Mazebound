@@ -44,7 +44,7 @@ def tree(name, seed, tall, spread, bare, limbs, stout, lean=0.05, cards=1.0):
     grow = [1.95, 1.7, 1.18] + [1 - 0.86 * (i / 9) ** 1.1 for i in range(1, 10)]
     phase = [rng.random() * 6.28 for _ in range(2)]
     flare = [0.24, 0.2, 0.07]
-    wood.tube(trunk, [r0 * g for g in grow], 11, 5.5, None, (False, True), lambda i, a: 1 + (flare[i] if i < 3 else 0.03) * (math.sin(a * 4 + phase[0]) + 0.6 * math.sin(a * 7 + phase[1])))
+    wood.tube(trunk, [r0 * g for g in grow], 9, 5.5, None, (False, True), lambda i, a: 1 + (flare[i] if i < 3 else 0.03) * (math.sin(a * 4 + phase[0]) + 0.6 * math.sin(a * 7 + phase[1])))
     crown = V((0, tall * (bare + 1) / 2, 0)); reach = V((spread / 2, tall * (1 - bare) / 2, spread / 2))
     size = min(spread * 0.29, 8.5) # leaves keep their size on a big tree
     spots = []
@@ -58,13 +58,14 @@ def tree(name, seed, tall, spread, bare, limbs, stout, lean=0.05, cards=1.0):
         rise = rng.uniform(0.25, 0.6) + 0.5 * max(0, level)
         limb = wander(rng, start, (math.cos(heading), rise, math.sin(heading)), out * math.sqrt(1 + rise * rise * 0.7), 6, 0.13, 0.06)
         thick = r0 * (0.46 - 0.24 * (i / limbs)) * rng.uniform(0.85, 1.15)
-        wood.tube(limb, [thick * (1 - 0.85 * (j / 6)) for j in range(7)], 6, 5.5, None, (False, False))
+        # few sides and rings on the branches: the leaves hide most of them, and there are hundreds of trees
+        wood.tube(limb[::2], [thick * (1 - 0.85 * (j / 6)) for j in range(0, 7, 2)], 5, 5.5, None, (False, False))
         for j in range(4):
             s = 0.35 + 0.17 * j + rng.gauss(0, 0.04)
             p, d = along(limb, s)
             swing = d.cross(V((0, 1, 0))).normalized() * (1 if j % 2 else -1)
             sub = wander(rng, p, d * 0.6 + swing * rng.uniform(0.6, 1) + V((0, rng.uniform(0, 0.7), 0)), out * rng.uniform(0.36, 0.55), 3, 0.16, 0.05)
-            wood.tube(sub, [thick * (1 - 0.8 * s) * g for g in (0.7, 0.45, 0.28, 0.1)], 4, 5.5, None, (False, False))
+            wood.tube([sub[0], sub[3]], [thick * (1 - 0.8 * s) * g for g in (0.7, 0.1)], 3, 5.5, None, (False, False))
             spots += [along(sub, f) for f in (0.4, 0.7, 1.0)]
         spots += [along(limb, f) for f in (0.6, 0.8, 1.0)]
     spots += [along(trunk, f) for f in (0.86, 0.93, 1.0, 1.0)]
