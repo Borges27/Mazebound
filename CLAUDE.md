@@ -780,3 +780,150 @@ Suggested initial implementation order:
 The initial goal should be a functional playable session before implementing every advanced system.
 
 **MAZEBOUND's central gameplay loop is built around a community that must cooperate to survive, explore the maze, confront its dangers and ultimately escape together.**
+
+---
+
+## 15. Glade Buildings and Construction System
+
+The Glade should begin with a basic, functional infrastructure already built.
+
+The preferred design is a **hybrid construction system**: essential buildings are pre-built, while players can construct additional structures and improve existing ones.
+
+This approach reflects the story: the Glade has existed for a long time, and previous inhabitants have already established the essential facilities. It also allows players to start participating in the session immediately instead of spending the opening minutes building the entire settlement.
+
+### 15.1 Pre-built Infrastructure
+
+The following facilities should already exist when a session begins:
+
+- Infirmary.
+- Kitchen and dining area.
+- Shared storage or warehouse.
+- Runner barracks.
+- Basic cabins or shared accommodation.
+- Farming areas and animal facilities.
+- Other essential community facilities.
+
+The exact placement and size of these buildings should be adapted to the existing square Glade layout.
+
+### 15.2 Player-built Structures
+
+Players, especially Builders, can construct new structures and improve the settlement.
+
+Possible constructions:
+
+- Additional houses and shelters.
+- Beds and resting areas.
+- Campfires and heating facilities.
+- Barricades and defensive structures.
+- Extensions or upgrades to existing buildings.
+- Other infrastructure improvements.
+
+Some important construction projects may require authorization from the Leader.
+
+### 15.3 Purpose of Building a House
+
+Building a house must provide practical gameplay benefits. Players should not build houses simply for decoration.
+
+A possible three-tier accommodation system:
+
+| Tier | Building | Benefits |
+|---|---|---|
+| 1 | Shelter | Basic protection from cold, a place to sleep and basic energy recovery. |
+| 2 | Cabin | Better insulation, faster energy recovery, limited personal storage and improved night protection. |
+| 3 | Improved Cabin | Strong insulation, more storage, multiple beds and better recovery. |
+
+Houses should be shareable. The goal is not to have every player build an individual house. Shared accommodation for groups better supports the community-focused atmosphere and avoids filling the Glade with too many buildings.
+
+Builders should be responsible for constructing and upgrading accommodation.
+
+### 15.4 Construction Resources
+
+Construction may use resources such as:
+
+- Wood.
+- Stone.
+- Metal.
+- Fabric.
+- Other materials gathered or produced by the professions.
+
+The exact resource costs, building limits and construction interface remain to be designed.
+
+---
+
+## 16. Temperature and Cold System
+
+A temperature system is proposed to give shelters, campfires, clothing, food and maintenance a practical purpose.
+
+The system should create survival pressure without becoming frustrating or dominating the entire session.
+
+### 16.1 Player Temperature States
+
+Each player has a body temperature state.
+
+| State | Possible Effects |
+|---|---|
+| Normal | No negative effects. |
+| Cold | Energy is consumed more quickly. |
+| Very Cold | Reduced stamina and slower movement. |
+| Critical | The player begins losing health. |
+
+The exact thresholds, rates and effects require balancing and testing.
+
+### 16.2 Ways to Stay Warm
+
+Players can protect themselves from the cold through several systems:
+
+| Solution | Benefit |
+|---|---|
+| Houses and shelters | Protection from low temperatures. |
+| Campfires | Warmth for players nearby. |
+| Clothing | Increased resistance to cold. |
+| Hot food | Temporary temperature or recovery benefit. |
+| Beds | Improved recovery while resting. |
+
+### 16.3 Day and Night Temperature Cycle
+
+Temperature should change during the session:
+
+- **Day:** comfortable temperature; cold is not a major concern.
+- **Sunset:** temperature begins to decrease.
+- **Night:** players need shelters, campfires or other sources of warmth.
+- **Dawn:** temperature begins to recover.
+
+Cold should not be extreme throughout the entire session. Since a normal session is expected to last approximately 30 minutes, the system should be most relevant during the night rather than constantly penalizing players.
+
+The **Last Night** is an especially suitable moment for cold to become an important survival challenge, just before the final escape.
+
+### 16.4 Profession Responsibilities
+
+The temperature system should create cooperation between professions:
+
+- **Builders:** construct shelters, campfires and insulation upgrades.
+- **Maintainers:** gather firewood and keep campfires working.
+- **Farmers:** produce ingredients for meals.
+- **Cooks:** prepare hot food.
+- **Medics:** treat health problems caused by extreme cold.
+
+This gives several professions a shared reason to contribute to the community's survival.
+
+---
+
+## 17. Additional Unresolved Design Decisions
+
+The following construction and temperature decisions remain open:
+
+- [ ] Which buildings and facilities are included in the pre-built Glade.
+- [ ] Which structures players can construct from scratch.
+- [ ] Which existing buildings can be upgraded.
+- [ ] Exact construction resources and costs.
+- [ ] Maximum number and size of player-built structures.
+- [ ] Whether houses are assigned to groups or freely shared.
+- [ ] Whether player-built structures disappear at the end of each session or persist between sessions.
+- [ ] Whether the pre-built infrastructure remains permanent.
+- [ ] Exact temperature thresholds and effects.
+- [ ] How quickly temperature changes during the day-night cycle.
+- [ ] Whether clothing is a separate equipment system.
+- [ ] How campfires consume or require firewood.
+- [ ] Whether hot food provides warmth, recovery, or both.
+- [ ] How cold affects players during The Last Night and The Escape.
+
