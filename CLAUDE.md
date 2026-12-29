@@ -1007,5 +1007,5 @@ This is what makes predefined animations work. With equal bodies, hands always m
 
 - Players keep their own face, hair and skin color. Clothing can be replaced by the profession's uniform.
 - Character animations are made for this body only. The game's own animations replace the default idle, walk, run, jump and fall.
-- Player height is 5 studs. This is an initial value, and it must be final before animations that touch objects or other players are made.
+- Player height is 5.5 studs. It must not change after animations that touch objects or other players are made, because they would no longer line up.
 - The rig and the body are set in Studio's Avatar Settings window. Scripts cannot read or change those settings, so they must be checked in a playtest after any change.
