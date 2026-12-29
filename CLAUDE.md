@@ -413,14 +413,13 @@ They do not necessarily need to correspond one-to-one with every profession.
 
 ### 5.4 Leadership Selection
 
-The exact method for selecting the Leader has not yet been decided.
+The Leader and the Second-in-Command are chosen at random when the session begins, together with the professions.
 
-Possible systems include:
-- Elections.
-- Rotating leadership.
-- Experience-based selection.
+- With 16 or more players, the Leader is one of the random slots. With 17 or more, so is the Second-in-Command.
+- In smaller lobbies, the titles are drawn among the players who are not Runners.
+- If the Leader dies, leaves or is inactive for 2 minutes, the Second-in-Command takes over and a new Second-in-Command is drawn the same way.
 
-The Leader should not simply be the first player to join the server.
+The order in which players joined, reputation and purchases have no influence on this.
 
 ---
 
@@ -796,7 +795,7 @@ These rules should be respected when implementing systems.
 
 The following points still need to be discussed and finalized.
 
-- [ ] Exact method of selecting the Leader.
+- [ ] How to protect the session from a Leader who abuses the position.
 - [ ] Lobby countdown duration.
 - [ ] Tested scaling values for smaller lobbies.
 - [ ] Exact probability values for Runner reputation.
