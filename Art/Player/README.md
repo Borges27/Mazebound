@@ -24,3 +24,17 @@ The result is the `.luau` file kept in `export/`. Run it in Studio's command bar
 
 Scripts cannot change the default animations of this game: Avatar Settings decide them. The asset ids above go
 in Avatar Settings > Movement > Animation Clips > Custom Clips.
+
+## Infection marks
+
+What a sting does to the body, by `InfectionStage`:
+
+| Stage | Chest | Head |
+|---|---|---|
+| Infection | Torn shirt, wound, first veins | Clean |
+| Symptoms | Veins over the whole chest | Veins on the neck and the jaw |
+| Critical | The same, thicker | Veins over the whole face, lighter around the eyes and the mouth |
+
+- `src/infection.py` draws the pictures (Blender). They follow Roblox's body cages, so they fit any head.
+- `studio/infection_marks.luau` builds `ReplicatedStorage.InfectionMarks` from the published images. Run it in Studio after changing an id, then save the place.
+- `Client/InfectionMarks.local.luau` copies the marks onto each player and fades them with the stage. A dead body keeps them, a cured player loses them.
