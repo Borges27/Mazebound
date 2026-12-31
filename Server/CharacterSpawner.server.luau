@@ -8,6 +8,8 @@ local Players = game:GetService("Players")
 local DEPTH = 0.85
 -- what Avatar Settings gives a 5.5-stud character with Roblox's basic head; measure it again if the height there changes
 local BODY_SCALE = 1.0725
+-- the R15 legs reach 2 studs below the root part at scale 1; Avatar Settings leaves less, and the feet sink into the ground
+local HIP_HEIGHT = 2 * BODY_SCALE
 local ATTEMPTS = 3
 local RETRY_DELAY = 1
 local PLAIN_SKIN = Color3.fromRGB(163, 162, 165)
@@ -36,14 +38,13 @@ end
 
 -- Avatar Settings counts the head in the height, so a tall head would leave the player with a smaller body
 local function evenOut(humanoid: Humanoid)
-	local hipHeight = humanoid.HipHeight
 	local height = humanoid:FindFirstChild("BodyHeightScale") :: NumberValue
 	local correction = BODY_SCALE / height.Value
 	for _, name in { "BodyHeightScale", "BodyWidthScale", "BodyDepthScale", "HeadScale" } do
 		local scale = humanoid:FindFirstChild(name) :: NumberValue
 		scale.Value *= correction
 	end
-	humanoid.HipHeight = hipHeight -- scaling moves it, and the collider is the same for everyone
+	humanoid.HipHeight = HIP_HEIGHT -- last: scaling moves it
 end
 
 local function spawnWith(player: Player, look: HumanoidDescription)
