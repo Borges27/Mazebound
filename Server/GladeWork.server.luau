@@ -1,0 +1,676 @@
+--!strict
+-- The work of the Glade: what can be done, where, by whom, and what it gives.
+-- Every place of work is a ProximityPrompt. The server decides; the client only hides the prompts its player cannot use
+-- (Client/Work), from the prompt's attributes: Profession, Carrying (what must be in the hands, "" for nothing) and Ready.
+-- ReplicatedStorage.Work holds what the community has and has done, as attributes: Stock_<thing> and Done_<task>.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Carrying = require(script.Parent.Carrying)
+local PlayerCondition = require(script.Parent.PlayerCondition)
+local Roster = require(script.Parent.Roster)
+
+local REACH = 11
+local REGROW = 60 -- bushes
+local GROW = 50 -- a watered row, from bare to ripe
+local GROW_STEPS = 5
+local BOARDS = 5 -- to close a gate
+local BREAK_EVERY = 75
+local MAX_BROKEN = 3
+local HERB_BUSHES, HERB_SPACING = 14, 28
+local MEAL_HEALS = 35
+local SECTION = 120 -- studs; the maze is drawn in squares of this size
+local SECTIONS = 4 -- on each side of the middle one
+local GLADE = 2 -- squares that are the Glade, not the maze
+
+local glade = workspace:WaitForChild("Map"):WaitForChild("Glade")
+
+local work = Instance.new("Folder")
+work.Name = "Work"
+for thing, amount in { Ingredients = 2, Firewood = 2, Meals = 0, Wood = 2, Herbs = 0, Medicine = 1 } do
+	work:SetAttribute("Stock_" .. thing, amount)
+end
+local putDown = Instance.new("RemoteEvent")
+putDown.Name = "PutDown"
+putDown.Parent = work
+work.Parent = ReplicatedStorage
+
+type Job = {
+	profession: string?, -- nil: anybody
+	action: string,
+	object: string,
+	hold: number,
+	carrying: string?, -- must be in the hands, and loses one use
+	gives: string?, -- into the hands
+	uses: { [string]: number }?, -- from the stock
+	makes: { [string]: number }?, -- into the stock
+	counts: string?, -- the task it counts for
+	ready: ((player: Player?) -> boolean)?, -- without a player: could anybody do it?
+	done: ((player: Player) -> ())?,
+}
+
+local jobs: { [ProximityPrompt]: Job } = {}
+
+local function stock(thing: string): number
+	return work:GetAttribute("Stock_" .. thing) :: number
+end
+
+local function add(attribute: string, amount: number)
+	work:SetAttribute(attribute, ((work:GetAttribute(attribute) or 0) :: number) + amount)
+end
+
+local function possible(job: Job, player: Player?): boolean
+	for thing, amount in job.uses or {} do
+		if stock(thing) < amount then
+			return false
+		end
+	end
+	return not job.ready or job.ready(player)
+end
+
+local function refresh()
+	for prompt, job in jobs do
+		prompt:SetAttribute("Ready", possible(job))
+	end
+end
+
+local function finish(player: Player, job: Job)
+	for thing, amount in job.uses or {} do
+		add("Stock_" .. thing, -amount)
+	end
+	for thing, amount in job.makes or {} do
+		add("Stock_" .. thing, amount)
+	end
+	if job.carrying then
+		Carrying.use(player)
+	end
+	if job.gives then
+		Carrying.give(player, job.gives)
+	end
+	if job.counts then
+		add("Done_" .. job.counts, 1)
+	end
+	if job.done then
+		job.done(player)
+	end
+	refresh()
+end
+
+-- to the nearest point of the thing worked on, or to the exact spot when that is closer
+local function distance(from: Vector3, place: Instance): number
+	local part = (if place:IsA("Attachment") then place.Parent else place) :: BasePart
+	local reach = part.Size / 2
+	local nearest = part.CFrame:PointToObjectSpace(from):Max(-reach):Min(reach)
+	local apart = (part.CFrame:PointToWorldSpace(nearest) - from).Magnitude
+	return if place:IsA("Attachment") then math.min(apart, (place.WorldPosition - from).Magnitude) else apart
+end
+
+local function offer(parent: Instance, job: Job): ProximityPrompt
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = job.action
+	prompt.ObjectText = job.object
+	prompt.HoldDuration = job.hold
+	prompt.MaxActivationDistance = REACH
+	prompt.RequiresLineOfSight = false
+	prompt:SetAttribute("Profession", job.profession)
+	prompt:SetAttribute("Carrying", job.carrying or "")
+	prompt:SetAttribute("Hold", job.hold)
+	prompt:SetAttribute("Ready", possible(job))
+	prompt:AddTag("WorkPrompt")
+
+	local began: { [Player]: number } = {}
+	prompt.PromptButtonHoldBegan:Connect(function(player)
+		began[player] = os.clock()
+	end)
+	prompt.PromptButtonHoldEnded:Connect(function(player)
+		task.defer(function()
+			began[player] = nil
+		end)
+	end)
+	prompt.Triggered:Connect(function(player)
+		local speed = if job.profession then Roster.duty(player, job.profession) else 1
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local place = prompt.Parent
+		if not speed or not character or not humanoid or humanoid.Health <= 0 or not place then
+			return
+		end
+		local start = began[player]
+		if
+			distance(character:GetPivot().Position, place) < REACH + 6
+			and (job.hold == 0 or (start ~= nil and os.clock() - start > job.hold / speed * 0.85))
+			and Carrying.get(player) == job.carrying
+			and possible(job, player)
+		then
+			finish(player, job)
+		end
+	end)
+	jobs[prompt] = job
+	prompt.Destroying:Once(function()
+		jobs[prompt] = nil
+	end)
+	prompt.Parent = parent
+	return prompt
+end
+
+local function spot(part: BasePart, position: Vector3): Attachment
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "WorkSpot"
+	attachment.Parent = part
+	attachment.WorldPosition = position
+	return attachment
+end
+
+local function parts(building: string, name: string): { BasePart }
+	local found = {}
+	for _, part in glade:WaitForChild(building):GetChildren() do
+		if part.Name == name and part:IsA("BasePart") then
+			table.insert(found, part)
+		end
+	end
+	if #found == 0 then
+		warn(`No {building}.{name} in the map: its work is missing`)
+	end
+	return found
+end
+
+-- above the middle of something, where a hand would go
+local function onTop(part: BasePart): Attachment
+	return spot(part, part.Position + Vector3.new(0, part.ExtentsSize.Y / 2, 0))
+end
+
+-- for long things: the client keeps the spot beside its player
+local function along(part: BasePart): Attachment
+	local attachment = onTop(part)
+	attachment:AddTag("WorkAlong")
+	return attachment
+end
+
+---------------------------------------------------------------- Farmer
+
+local function garden()
+	local crops = parts("Gardens", "Crop")
+	for _, row in parts("Gardens", "Row") do
+		local crop: BasePart? = nil
+		for _, candidate in crops do
+			if ((candidate.Position - row.Position) * Vector3.new(1, 0, 1)).Magnitude < 1.5 then
+				crop = candidate
+			end
+		end
+		if not crop then
+			continue
+		end
+		local plants = crop
+		local size, base = plants.Size, plants.CFrame * CFrame.new(0, -plants.Size.Y / 2, 0)
+		local bare = row.Color
+		local state = "Ripe"
+		local function grow(share: number)
+			plants.Transparency = if share > 0 then 0 else 1
+			plants.Size = Vector3.new(size.X, math.max(0.1, size.Y * share), size.Z)
+			plants.CFrame = base * CFrame.new(0, plants.Size.Y / 2, 0)
+		end
+		local place = along(row)
+		offer(place, {
+			profession = "Farmer", action = "Harvest", object = "Ripe row", hold = 3, gives = "Vegetables",
+			ready = function()
+				return state == "Ripe"
+			end,
+			done = function()
+				state = "Bare"
+				grow(0)
+			end,
+		})
+		offer(place, {
+			profession = "Farmer", action = "Water", object = "Bare row", hold = 2, carrying = "Water", counts = "Water",
+			ready = function()
+				return state == "Bare"
+			end,
+			done = function()
+				state = "Growing"
+				row.Color = bare:Lerp(Color3.new(), 0.35)
+				task.spawn(function()
+					for step = 1, GROW_STEPS do
+						task.wait(GROW / GROW_STEPS)
+						grow(step / GROW_STEPS)
+					end
+					row.Color = bare
+					state = "Ripe"
+					refresh()
+				end)
+			end,
+		})
+	end
+	for _, trough in parts("WaterTank", "Trough") do
+		offer(onTop(trough), { profession = "Farmer", action = "Fill a bucket", object = "Water tank", hold = 2, gives = "Water" })
+	end
+end
+
+---------------------------------------------------------------- Cook
+
+-- something to pick on a bush, which then needs time to grow back
+local function pickable(bush: BasePart, job: Job)
+	local bareUntil = 0
+	job.ready = function()
+		return os.clock() >= bareUntil
+	end
+	job.done = function()
+		bareUntil = os.clock() + REGROW
+		task.delay(REGROW + 0.1, refresh)
+	end
+	offer(bush, job)
+end
+
+local function kitchen()
+	for _, sacks in parts("Kitchen", "Sacks") do
+		local place = onTop(sacks)
+		offer(place, {
+			profession = "Farmer", action = "Store the vegetables", object = "Kitchen", hold = 1, carrying = "Vegetables",
+			makes = { Ingredients = 1 }, counts = "Harvest",
+		})
+		offer(place, {
+			profession = "Cook", action = "Store the berries", object = "Kitchen", hold = 1, carrying = "Berries",
+			makes = { Ingredients = 1 }, counts = "Forage",
+		})
+	end
+	for _, bush in parts("Bushes", "Bush_Leaves") do
+		pickable(bush, { profession = "Cook", action = "Pick berries", object = "Bush", hold = 3, gives = "Berries" })
+	end
+	-- the fire is under the lowest stone of the chimney
+	local hearth: BasePart? = nil
+	for _, stone in parts("Kitchen", "Chimney") do
+		if not hearth or stone.Position.Y < hearth.Position.Y then
+			hearth = stone
+		end
+	end
+	if hearth then
+		offer(spot(hearth, hearth.Position + Vector3.new(0, 2.5, 3)), {
+			profession = "Cook", action = "Cook stew", object = "Hearth", hold = 5, gives = "Stew",
+			uses = { Ingredients = 2, Firewood = 1 },
+		})
+	end
+	for _, table_ in parts("Kitchen", "Table") do
+		local place = onTop(table_)
+		offer(place, {
+			profession = "Cook", action = "Serve the stew", object = "Table", hold = 1.5, carrying = "Stew",
+			makes = { Meals = 4 }, counts = "Cook",
+		})
+		offer(place, {
+			action = "Eat", object = "Stew", hold = 2.5, uses = { Meals = 1 },
+			ready = function(player)
+				local humanoid = player and player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+				return not humanoid or humanoid.Health < humanoid.MaxHealth
+			end,
+			done = function(player)
+				local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+				if humanoid then
+					humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + MEAL_HEALS)
+				end
+			end,
+		})
+	end
+end
+
+---------------------------------------------------------------- Maintainer
+
+local function hauling()
+	for _, trunk in parts("Deadheads", "Trunk") do
+		if trunk.Position.Y < 3 then -- the fallen ones
+			offer(along(trunk), { profession = "Maintainer", action = "Gather firewood", object = "Fallen trunk", hold = 4, gives = "Firewood" })
+		end
+	end
+	local pile = parts("Kitchen", "Firewood")[1]
+	if pile then
+		offer(pile, {
+			profession = "Maintainer", action = "Stack the firewood", object = "Kitchen", hold = 1, carrying = "Firewood",
+			makes = { Firewood = 2 }, counts = "Firewood",
+		})
+	end
+	local logs = parts("TimberYard", "Log")
+	table.sort(logs, function(a, b)
+		return a.Position.Y < b.Position.Y
+	end)
+	if logs[1] then
+		-- at the end of the pile, where a log is pulled out
+		local log = logs[1]
+		offer(spot(log, log.Position + Vector3.new(-log.ExtentsSize.X / 2, 1.5, 0)), {
+			profession = "Maintainer", action = "Lift a log", object = "Timber Yard", hold = 3, gives = "Log",
+		})
+	end
+	for _, shelf in parts("Storage", "Shelf") do
+		offer(shelf, {
+			profession = "Maintainer", action = "Store the log", object = "Storage", hold = 1.5, carrying = "Log",
+			makes = { Wood = 2 }, counts = "Timber",
+		})
+	end
+end
+
+---------------------------------------------------------------- Builder
+
+local BOARD = Color3.fromRGB(126, 98, 66)
+
+-- the gates are 40 wide; the south one, by the Map Room, stays free for the Runners
+local function barricade(gate: Model)
+	local rail = gate:WaitForChild("Rail") :: BasePart
+	local inward = (Vector3.new(0, rail.Position.Y, 0) - rail.Position).Unit
+	local middle = CFrame.lookAlong(rail.Position + inward * 9, inward)
+	local boards = Instance.new("Model")
+	boards.Name = "Barricade"
+	boards.Parent = workspace
+	local function plank(size: Vector3, frame: CFrame)
+		local part = Instance.new("Part")
+		part.Size = size
+		part.CFrame = frame
+		part.Anchored = true
+		part.Material = Enum.Material.WoodPlanks
+		part.Color = BOARD:Lerp(Color3.fromRGB(70, 56, 42), math.random() * 0.5)
+		part.Parent = boards
+	end
+	local nailed = 0
+	offer(spot(rail, rail.Position + inward * 9 + Vector3.new(0, 3, 0)), {
+		profession = "Builder", action = "Nail the planks", object = "Gate", hold = 4, carrying = "Planks", counts = "Barricade",
+		ready = function()
+			return nailed < BOARDS
+		end,
+		done = function()
+			if nailed == 0 then
+				for _, x in { -16, -5.5, 6, 16.5 } do
+					plank(Vector3.new(1, 12.5, 1), middle * CFrame.new(x, 6.2, -0.9) * CFrame.Angles(math.rad(-3), 0, math.rad(math.random(-2, 2))))
+				end
+			end
+			-- two lengths to a row, never quite level
+			local y = 1.4 + nailed * 2.35
+			for _, side in { -1, 1 } do
+				plank(
+					Vector3.new(20.5 + math.random(), 1.7, 0.4),
+					middle * CFrame.new(side * 9.9, y + math.random() * 0.3, side * 0.12) * CFrame.Angles(0, 0, math.rad(math.random(-15, 15) / 10))
+				)
+			end
+			nailed += 1
+		end,
+	})
+end
+
+local function fences()
+	local rails = {}
+	for _, rail in parts("AnimalPens", "Rail") do
+		if rail.Position.Y > 3 then -- only the top rails: one end comes off its post
+			table.insert(rails, rail)
+		end
+	end
+	local broken = 0
+	local states: { [BasePart]: boolean } = {}
+	for _, rail in rails do
+		local whole = rail.CFrame
+		offer(along(rail), {
+			profession = "Builder", action = "Mend the rail", object = "Broken fence", hold = 3, carrying = "Planks", counts = "Fence",
+			ready = function()
+				return states[rail] == true
+			end,
+			done = function()
+				states[rail] = nil
+				broken -= 1
+				rail.CFrame = whole
+			end,
+		})
+	end
+	local function breakOne()
+		local rail = rails[math.random(#rails)]
+		if broken >= MAX_BROKEN or states[rail] then
+			return
+		end
+		states[rail] = true
+		broken += 1
+		local along = if rail.Size.Z > rail.Size.X then Vector3.zAxis else Vector3.xAxis
+		local length = math.max(rail.Size.X, rail.Size.Z)
+		local fallen = rail.CFrame:PointToWorldSpace(along * length / 2) - Vector3.new(0, rail.Position.Y - 0.4, 0)
+		local fixed = rail.CFrame:PointToWorldSpace(-along * length / 2)
+		local middle = (fallen + fixed) / 2
+		rail.CFrame = if along == Vector3.zAxis then CFrame.lookAt(middle, fixed) else CFrame.lookAt(middle, fixed) * CFrame.Angles(0, math.pi / 2, 0)
+		refresh()
+	end
+	if #rails > 0 then
+		breakOne()
+		task.spawn(function()
+			while true do
+				task.wait(BREAK_EVERY)
+				breakOne()
+			end
+		end)
+	end
+end
+
+local function building()
+	for _, sawhorse in parts("Workshop", "Sawhorse") do
+		offer(onTop(sawhorse), {
+			profession = "Builder", action = "Saw planks", object = "Sawhorse", hold = 4, gives = "Planks", uses = { Wood = 1 },
+		})
+	end
+	local doors = workspace.Map:WaitForChild("Doors")
+	for _, name in { "WestDoor", "NorthDoor", "EastDoor" } do
+		barricade(doors:WaitForChild(name) :: Model)
+	end
+	fences()
+end
+
+---------------------------------------------------------------- Medic
+
+local function infirmary()
+	local chosen: { BasePart } = {}
+	for _, bush in parts("Deadheads", "Bush_Leaves") do
+		local clear = bush.Position.Y > -1 and #chosen < HERB_BUSHES
+		for _, other in chosen do
+			clear = clear and (other.Position - bush.Position).Magnitude > HERB_SPACING
+		end
+		if clear then
+			table.insert(chosen, bush)
+			pickable(bush, { profession = "Medic", action = "Pick herbs", object = "Undergrowth", hold = 3, gives = "Herbs" })
+		end
+	end
+	for _, shelf in parts("Infirmary", "Shelf") do
+		offer(shelf, {
+			profession = "Medic", action = "Store the herbs", object = "Infirmary", hold = 1, carrying = "Herbs",
+			makes = { Herbs = 1 }, counts = "Herbs",
+		})
+	end
+	for _, bench in parts("Infirmary", "Bench") do
+		offer(onTop(bench), {
+			profession = "Medic", action = "Prepare medicine", object = "Bench", hold = 5, uses = { Herbs = 2 },
+			makes = { Medicine = 1 }, counts = "Medicine",
+		})
+	end
+end
+
+-- a Medic treats the injured wherever they are; an infection needs the antidote, not this
+local function patient(player: Player, character: Model)
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	if not root then
+		return
+	end
+	offer(root, {
+		profession = "Medic", action = "Treat the wounds", object = player.DisplayName, hold = 4, uses = { Medicine = 1 },
+		ready = function(medic)
+			return medic ~= player and PlayerCondition.get(player) == "Injured"
+		end,
+		done = function()
+			PlayerCondition.recover(player)
+			local humanoid = character:FindFirstChildOfClass("Humanoid")
+			if humanoid then
+				humanoid.Health = humanoid.MaxHealth
+			end
+		end,
+	})
+end
+
+---------------------------------------------------------------- Runner
+
+type Section = { x: number, z: number }
+
+local function mapping()
+	local drawn: { [string]: boolean } = {}
+	local sketches: { [Player]: { [string]: Section } } = {}
+
+	local desk = parts("MapRoom", "Table")[1]
+	if not desk then
+		return
+	end
+	local paper = Instance.new("Part")
+	paper.Name = "MazeMap"
+	paper.Size = Vector3.new(6.6, 0.05, 6.6)
+	paper.CFrame = CFrame.new(desk.Position + Vector3.new(0, desk.ExtentsSize.Y / 2 + 0.04, 0))
+	paper.Anchored = true
+	paper.CanCollide = false
+	paper.Color = Color3.fromRGB(186, 168, 132)
+	paper.Material = Enum.Material.Fabric
+	local face = Instance.new("SurfaceGui")
+	face.Face = Enum.NormalId.Top
+	face.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	face.PixelsPerStud = 60
+	face.LightInfluence = 1
+	face.Parent = paper
+	paper.Parent = workspace
+
+	local across = SECTIONS * 2 + 1
+	local function ink(x: number, z: number, color: Color3, transparency: number)
+		local square = Instance.new("Frame")
+		square.Size = UDim2.fromScale(0.9 / across, 0.9 / across)
+		square.Position = UDim2.fromScale(0.05 + 0.9 * (x + SECTIONS) / across, 0.05 + 0.9 * (z + SECTIONS) / across)
+		square.BackgroundColor3 = color
+		square.BackgroundTransparency = transparency
+		square.BorderSizePixel = 0
+		local line = Instance.new("UIStroke")
+		line.Color = Color3.fromRGB(64, 48, 34)
+		line.Thickness = 2
+		line.Transparency = 0.35
+		line.Parent = square
+		square.Parent = face
+	end
+	for x = -GLADE, GLADE do
+		for z = -GLADE, GLADE do
+			ink(x, z, Color3.fromRGB(112, 120, 74), 0.6)
+		end
+	end
+
+	local function count(player: Player)
+		local total = 0
+		for _ in sketches[player] or {} do
+			total += 1
+		end
+		player:SetAttribute("Sketches", total)
+	end
+
+	offer(onTop(desk), {
+		profession = "Runner", action = "Draw your sketches", object = "Map of the maze", hold = 4,
+		ready = function(player)
+			return not player or next(sketches[player] or {}) ~= nil
+		end,
+		done = function(player)
+			for key, section in sketches[player] do
+				if not drawn[key] then -- another Runner may have brought the same one
+					drawn[key] = true
+					ink(section.x, section.z, Color3.fromRGB(84, 62, 42), 0.45)
+					add("Done_Draw", 1)
+				end
+			end
+			sketches[player] = {}
+			count(player)
+		end,
+	}):SetAttribute("NeedsSketches", true)
+
+	-- unsaved sketches are lost with the Runner
+	local function forget(player: Player)
+		sketches[player] = {}
+		count(player)
+	end
+	local function onPlayer(player: Player)
+		forget(player)
+		player:GetAttributeChangedSignal("Condition"):Connect(function()
+			if PlayerCondition.get(player) == "Dead" then
+				forget(player)
+			end
+		end)
+	end
+	Players.PlayerAdded:Connect(onPlayer)
+	for _, player in Players:GetPlayers() do
+		onPlayer(player)
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		sketches[player] = nil
+	end)
+
+	local explored: { [string]: boolean } = {}
+	while true do
+		task.wait(1)
+		for player, own in sketches do
+			local character = player.Character
+			if not character or PlayerCondition.get(player) == "Dead" or not Roster.duty(player, "Runner") then
+				continue
+			end
+			local position = character:GetPivot().Position
+			local x, z = math.round(position.X / SECTION), math.round(position.Z / SECTION)
+			local key = `{x},{z}`
+			local ring = math.max(math.abs(x), math.abs(z))
+			if ring > GLADE and ring <= SECTIONS and not drawn[key] and not own[key] then
+				own[key] = { x = x, z = z }
+				count(player)
+				if not explored[key] then
+					explored[key] = true
+					add("Done_Explore", 1)
+				end
+			end
+		end
+	end
+end
+
+---------------------------------------------------------------- putting things down
+
+local function drop(player: Player)
+	local model = Carrying.putDown(player)
+	local core = model and model.PrimaryPart
+	if model and core then
+		local prompt = offer(core, {
+			action = "Pick up", object = model.Name, hold = 0,
+			done = function(taker)
+				Carrying.pickUp(taker, model)
+			end,
+		})
+		-- its own key, so that it shows beside whatever work is near
+		prompt.KeyboardKeyCode = Enum.KeyCode.F
+		prompt.GamepadKeyCode = Enum.KeyCode.ButtonY
+		prompt.UIOffset = Vector2.new(0, -80)
+	end
+end
+
+putDown.OnServerEvent:Connect(function(player)
+	if Carrying.get(player) then
+		drop(player)
+	end
+end)
+
+local function onPlayer(player: Player)
+	local function onCharacter(character: Model)
+		task.spawn(patient, player, character)
+		local humanoid = character:WaitForChild("Humanoid", 10)
+		if humanoid and humanoid:IsA("Humanoid") then
+			humanoid.Died:Once(function()
+				drop(player)
+			end)
+		end
+	end
+	player.CharacterAdded:Connect(onCharacter)
+	player:GetAttributeChangedSignal("Condition"):Connect(refresh)
+	if player.Character then
+		onCharacter(player.Character)
+	end
+end
+
+Roster.start()
+garden()
+kitchen()
+hauling()
+building()
+infirmary()
+Players.PlayerAdded:Connect(onPlayer)
+for _, player in Players:GetPlayers() do
+	task.spawn(onPlayer, player)
+end
+mapping() -- last: it keeps watching the maze
