@@ -3,112 +3,26 @@
 -- Others read it from the attribute "Carrying" on the Player.
 local Players = game:GetService("Players")
 local Debris = game:GetService("Debris")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Props = require(ReplicatedStorage.Shared.Props)
 
 local Carrying = {}
 
 local HOLD = CFrame.new(0, -0.35, -1.45) -- from the chest
 local ON_GROUND_FOR = 120
 
-type Piece = { shape: Enum.PartType?, size: Vector3, at: CFrame?, color: Color3, material: Enum.Material }
-type Item = { pieces: { Piece }, grip: number, uses: number? } -- grip: how far each hand is from the middle
-
-local rgb, v3, at, turn = Color3.fromRGB, Vector3.new, CFrame.new, CFrame.Angles
-local WOOD, PLANKS, METAL, FABRIC = Enum.Material.Wood, Enum.Material.WoodPlanks, Enum.Material.CorrodedMetal, Enum.Material.Fabric
-local CYLINDER, BALL = Enum.PartType.Cylinder, Enum.PartType.Ball
-local UPRIGHT = turn(0, 0, math.pi / 2)
-
-local function basket(color: Color3, size: number): Item
-	local pieces: { Piece } = {
-		{ shape = CYLINDER, size = v3(0.9, 1.7, 1.7), at = UPRIGHT, color = rgb(122, 92, 58), material = PLANKS },
-		{ shape = CYLINDER, size = v3(0.12, 1.85, 1.85), at = at(0, 0.42, 0) * UPRIGHT, color = rgb(94, 70, 44), material = WOOD },
-	}
-	for i, spot in { v3(-0.4, 0.5, 0.2), v3(0.35, 0.52, 0.3), v3(0.05, 0.6, -0.35), v3(-0.35, 0.46, -0.4), v3(0.5, 0.45, -0.2) } do
-		local s = size * (0.85 + 0.1 * (i % 4))
-		table.insert(pieces, { shape = BALL, size = v3(s, s, s), at = at(spot), color = color:Lerp(rgb(60, 50, 30), 0.08 * (i % 3)), material = FABRIC })
-	end
-	return { pieces = pieces, grip = 0.9 }
-end
-
-local function vessel(body: Color3, content: Color3): Item
-	return {
-		grip = 0.85,
-		pieces = {
-			{ shape = CYLINDER, size = v3(1.3, 1.5, 1.5), at = UPRIGHT, color = body, material = METAL },
-			{ shape = CYLINDER, size = v3(0.06, 1.34, 1.34), at = at(0, 0.64, 0) * UPRIGHT, color = content, material = Enum.Material.SmoothPlastic },
-		},
-	}
-end
-
-local bark = rgb(92, 72, 52)
-local board = rgb(150, 118, 78)
-local water = vessel(rgb(112, 110, 104), rgb(74, 96, 100))
-water.uses = 3
-
-local ITEMS: { [string]: Item } = {
-	Vegetables = basket(rgb(168, 104, 48), 0.6),
-	Berries = basket(rgb(96, 36, 52), 0.42),
-	Herbs = basket(rgb(86, 110, 62), 0.6),
-	Stew = vessel(rgb(52, 50, 48), rgb(116, 72, 40)),
-	Water = water,
-	Firewood = {
-		grip = 0.8,
-		pieces = {
-			{ shape = CYLINDER, size = v3(2.6, 0.5, 0.5), at = at(0, -0.2, -0.28), color = bark, material = WOOD },
-			{ shape = CYLINDER, size = v3(2.4, 0.46, 0.46), at = at(0.1, -0.2, 0.24) * turn(0, 0.06, 0), color = bark, material = WOOD },
-			{ shape = CYLINDER, size = v3(2.7, 0.52, 0.52), at = at(-0.08, 0.22, 0) * turn(0, -0.08, 0), color = rgb(104, 84, 60), material = WOOD },
-			{ shape = CYLINDER, size = v3(2.2, 0.36, 0.36), at = at(0.12, 0.5, 0.26) * turn(0, 0.12, 0.05), color = bark, material = WOOD },
-		},
-	},
-	Log = { grip = 1, pieces = { { shape = CYLINDER, size = v3(5.2, 1.05, 1.05), color = bark, material = WOOD } } },
-	Planks = {
-		grip = 1,
-		pieces = {
-			{ size = v3(5.4, 0.18, 0.95), at = at(0, -0.2, 0), color = board, material = PLANKS },
-			{ size = v3(5.1, 0.18, 0.95), at = at(0.12, 0, 0.04) * turn(0, 0.03, 0), color = rgb(138, 108, 72), material = PLANKS },
-			{ size = v3(5.3, 0.18, 0.9), at = at(-0.1, 0.2, -0.05) * turn(0, -0.04, 0), color = board, material = PLANKS },
-		},
-	},
-}
-
 local held: { [Player]: Model } = {}
 
 local function build(name: string): Model
-	local item = ITEMS[name]
-	local model = Instance.new("Model")
-	model.Name = name
-	local core = Instance.new("Part")
-	core.Name = "Core"
-	core.Size = v3(0.2, 0.2, 0.2)
-	core.Transparency = 1
-	core.Parent = model
-	model.PrimaryPart = core
-	for _, piece in item.pieces do
-		local part = Instance.new("Part")
-		part.Shape = piece.shape or Enum.PartType.Block
-		part.Size = piece.size
-		part.CFrame = piece.at or CFrame.identity
-		part.Color = piece.color
-		part.Material = piece.material
-		part.Parent = model
-	end
-	for _, part in model:GetChildren() do
-		local piece = part :: BasePart
-		piece.CanCollide = false
-		piece.CanTouch = false
-		piece.CanQuery = false
-		piece.Massless = true
-		if piece ~= core then
-			local weld = Instance.new("WeldConstraint")
-			weld.Part0 = core
-			weld.Part1 = piece
-			weld.Parent = piece
-		end
-	end
-	for side, x in { Left = -item.grip, Right = item.grip } do
+	local item = Props.ITEMS[name]
+	local model = Props.build(name)
+	local reach = item.grip or 0.8
+	for side, x in { Left = -reach, Right = reach } do
 		local grip = Instance.new("Attachment")
 		grip.Name = side .. "Grip"
-		grip.Position = v3(x, -0.25, 0.1)
-		grip.Parent = core
+		grip.Position = Vector3.new(x, -0.25, 0.1)
+		grip.Parent = model.PrimaryPart
 	end
 	model:SetAttribute("Uses", item.uses or 1)
 	return model
@@ -195,19 +109,19 @@ function Carrying.putDown(player: Player): Model?
 		end
 		return nil
 	end
-	local hold = core:FindFirstChild("Hold")
-	if hold then
-		hold:Destroy()
+	local weld = core:FindFirstChild("Hold")
+	if weld then
+		weld:Destroy()
 	end
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = { character }
 	local root = character:GetPivot()
 	local ahead = root * CFrame.new(0, 0, -2)
-	local ground = workspace:Raycast(ahead.Position, v3(0, -30, 0), params)
+	local ground = workspace:Raycast(ahead.Position, Vector3.new(0, -30, 0), params)
 	local _, size = model:GetBoundingBox()
 	core.Anchored = true
 	model.Parent = workspace
-	model:PivotTo(CFrame.new(if ground then ground.Position + v3(0, size.Y / 2, 0) else ahead.Position) * root.Rotation)
+	model:PivotTo(CFrame.new(if ground then ground.Position + Vector3.new(0, size.Y / 2, 0) else ahead.Position) * root.Rotation)
 	Debris:AddItem(model, ON_GROUND_FOR)
 	return model
 end

@@ -1,0 +1,538 @@
+--!strict
+-- Tells this player what to do: who they are, the task they are on, its next step and where that is.
+-- The task is their own profession's first one that can be done now; then the ones they cover.
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Paper = require(Shared:WaitForChild("Paper"))
+local Professions = require(Shared:WaitForChild("Professions"))
+
+local ORDER = { "Medic", "Builder", "Farmer", "Cook", "Maintainer", "Runner" }
+local GLADE_EDGE = 245 -- from the middle to the walls
+local GATE = Vector3.new(0, 4, 252) -- the south one, by the Map Room, stays open for the Runners
+local SKETCHES = 4 -- worth going back to draw
+local NEAR = 9 -- the prompt itself takes over from the marker
+
+local player = Players.LocalPlayer
+local work = ReplicatedStorage:WaitForChild("Work")
+
+type Goal = { profession: string, job: Professions.Task, step: number, text: string, target: Instance | Vector3 | nil, blocked: boolean? }
+
+---------------------------------------------------------------- what to do
+
+local function duty(profession: string): number?
+	return player:GetAttribute("Duty_" .. profession) :: number?
+end
+
+local function living(): number
+	local count = 0
+	for _, other in Players:GetPlayers() do
+		if other:GetAttribute("Condition") ~= "Dead" then
+			count += 1
+		end
+	end
+	return count
+end
+
+local function progress(job: Professions.Task): (number, number)
+	return (work:GetAttribute("Done_" .. job.id) or 0) :: number, Professions.target(job, living())
+end
+
+local function positionOf(prompt: Instance): Vector3?
+	local place = prompt.Parent
+	if place and place:IsA("Attachment") then
+		return place.WorldPosition
+	elseif place and place:IsA("BasePart") then
+		return place.Position
+	end
+	return nil
+end
+
+-- the nearest place for a step, and whether anybody could do it now
+local function find(action: string, from: Vector3): (ProximityPrompt?, boolean)
+	local best: ProximityPrompt?, nearest, ready = nil, math.huge, false
+	for _, prompt in CollectionService:GetTagged("WorkPrompt") do
+		if prompt:IsA("ProximityPrompt") and prompt.ActionText == action and prompt:GetAttribute("Ready") then
+			ready = true
+			local position = positionOf(prompt)
+			local away = position and (position - from).Magnitude or math.huge
+			if prompt:GetAttribute("Usable") and away < nearest then
+				best, nearest = prompt, away
+			end
+		end
+	end
+	return best, ready
+end
+
+local function consider(profession: string, job: Professions.Task, from: Vector3): Goal?
+	local done, target = progress(job)
+	local carrying = player:GetAttribute("Carrying")
+	local sketches = (player:GetAttribute("Sketches") or 0) :: number
+	if job.id == "Explore" then
+		if done >= target or carrying then
+			return nil
+		end
+		local inside = math.max(math.abs(from.X), math.abs(from.Z)) < GLADE_EDGE
+		if inside and sketches > 0 or sketches >= SKETCHES then
+			return nil -- back to the map first
+		end
+		return {
+			profession = profession, job = job, step = 1,
+			text = if inside then "Go through the south gate into the maze" else "Every new part you cross is sketched. Do not get caught",
+			target = if inside then GATE else nil,
+		}
+	end
+	if done >= target and not carrying then -- what is in the hands still has a place to go
+		return nil
+	end
+	for i = #job.steps, 1, -1 do
+		local step = job.steps[i]
+		local prompt, ready = find(step.action, from)
+		if prompt then
+			-- no use starting what cannot be finished
+			local _, last = find(job.steps[#job.steps].action, from)
+			if last or i == #job.steps then
+				return { profession = profession, job = job, step = i, text = step.text, target = prompt }
+			end
+		end
+		if not ready and i == #job.steps and #job.steps > 1 and not carrying then
+			break
+		end
+	end
+	return nil
+end
+
+local current: Goal? = nil
+
+local function choose(): Goal?
+	local own = player:GetAttribute("Profession") :: string?
+	local character = player.Character
+	if not own or not character then
+		return nil
+	end
+	local from = character:GetPivot().Position
+	-- the task already begun comes first, unless it was only a favour and there is own work again
+	if current and not current.blocked and duty(current.profession) and (current.profession == own or player:GetAttribute("Carrying")) then
+		local same = consider(current.profession, current.job, from)
+		if same then
+			return same
+		end
+	end
+	local professions = { own }
+	if current and not current.blocked and duty(current.profession) then
+		table.insert(professions, current.profession)
+	end
+	for _, speed in { 1, 0.5 } do
+		for _, profession in ORDER do
+			if profession ~= own and duty(profession) == speed then
+				table.insert(professions, profession)
+			end
+		end
+	end
+	for _, profession in professions do
+		for _, job in Professions.TASKS[profession] do
+			local goal = consider(profession, job, from)
+			if goal then
+				return goal
+			end
+		end
+	end
+	for _, job in Professions.TASKS[own] do
+		local done, target = progress(job)
+		if done < target and job.blocked ~= "" then
+			return { profession = own, job = job, step = 0, text = job.blocked, target = nil, blocked = true }
+		end
+	end
+	return nil
+end
+
+---------------------------------------------------------------- the board
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "Guide"
+gui.ResetOnSpawn = false
+
+local board = Paper.sheet(gui, 0.22)
+board.Name = "Board"
+board.Position = UDim2.fromOffset(12, 8)
+board.Size = UDim2.fromOffset(264, 0)
+board.AutomaticSize = Enum.AutomaticSize.Y
+Paper.pad(board, 12, 10)
+Paper.list(board, 6)
+local scale = Instance.new("UIScale")
+scale.Parent = board
+
+local function ordered<T>(item: T & GuiObject, order: number): T
+	item.LayoutOrder = order
+	return item
+end
+
+local role = ordered(Paper.text(board, 12, Paper.FADED), 0)
+local title = ordered(Paper.text(board, 19, Paper.INK, Enum.FontWeight.Bold), 1)
+local steps = Instance.new("Frame")
+steps.BackgroundTransparency = 1
+steps.Size = UDim2.fromScale(1, 0)
+steps.AutomaticSize = Enum.AutomaticSize.Y
+steps.LayoutOrder = 2
+steps.Parent = board
+Paper.list(steps, 4)
+local count = ordered(Paper.text(board, 12, Paper.FADED), 3)
+local bar, fill = Paper.bar(board, 5)
+bar.LayoutOrder = 4
+local others = Instance.new("Frame")
+others.BackgroundTransparency = 1
+others.Size = UDim2.fromScale(1, 0)
+others.AutomaticSize = Enum.AutomaticSize.Y
+others.LayoutOrder = 5
+others.Parent = board
+Paper.list(others, 3)
+
+local function empty(frame: Instance)
+	for _, child in frame:GetChildren() do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+end
+
+local shownStep = ""
+local function write()
+	local own = player:GetAttribute("Profession") :: string?
+	board.Visible = own ~= nil
+	if not own then
+		return
+	end
+	local goal = current
+	empty(steps)
+	empty(others)
+	count.Visible = goal ~= nil
+	bar.Visible = goal ~= nil
+	if goal then
+		role.Text = if goal.profession == own then own else `{own}, helping as {goal.profession}`
+		title.Text = goal.job.text
+		local done, target = progress(goal.job)
+		if goal.blocked or #goal.job.steps == 0 then
+			Paper.text(steps, 14, if goal.blocked then Paper.MARK else Paper.INK).Text = goal.text
+		else
+			for i, step in goal.job.steps do
+				local passed = i < goal.step
+				local label = Paper.text(steps, if i == goal.step then 14 else 13, if i == goal.step then Paper.INK else Paper.FADED, if i == goal.step then Enum.FontWeight.Bold else nil)
+				label.LayoutOrder = i
+				label.RichText = true
+				label.Text = if passed then `<s>{i}. {step.text}</s>` else `{i}. {step.text}`
+				label.TextTransparency = if passed then 0.4 else 0
+			end
+		end
+		local have = {}
+		for _, thing in goal.job.stock or {} do
+			table.insert(have, `{thing:lower()}: {work:GetAttribute("Stock_" .. thing) or 0}`)
+		end
+		count.Text = `{math.min(done, target)} of {target}` .. if #have > 0 then `    {table.concat(have, ", ")}` else ""
+		TweenService:Create(fill, TweenInfo.new(0.5, Enum.EasingStyle.Quad), { Size = UDim2.fromScale(math.clamp(done / target, 0, 1), 1) }):Play()
+	else
+		role.Text = own
+		title.Text = "Your work is done for now"
+		Paper.text(steps, 14, Paper.INK).Text = "See who needs a hand."
+	end
+	local order = 0
+	for _, job in Professions.TASKS[own] do
+		if not goal or job ~= goal.job then
+			local done, target = progress(job)
+			order += 1
+			local line = Paper.text(others, 13, if done >= target then Paper.DONE else Paper.FADED)
+			line.LayoutOrder = order
+			line.Text = `{job.text}  {if done >= target then "done" else `{done} of {target}`}`
+		end
+	end
+	-- a new step slides in, so that it is noticed
+	local key = if goal then `{goal.job.id}{goal.step}{goal.text}` else ""
+	if key ~= shownStep then
+		shownStep = key
+		steps.Position = UDim2.new()
+		for _, label in steps:GetChildren() do
+			if label:IsA("TextLabel") and label.TextTransparency == 0 then
+				label.TextTransparency = 1
+				TweenService:Create(label, TweenInfo.new(0.5), { TextTransparency = 0 }):Play()
+			end
+		end
+	end
+end
+
+---------------------------------------------------------------- the marker
+
+local marker = Instance.new("Frame")
+marker.Name = "Marker"
+marker.BackgroundTransparency = 1
+marker.AnchorPoint = Vector2.new(0.5, 0.5)
+marker.Size = UDim2.fromOffset(120, 56)
+marker.Visible = false
+marker.Parent = gui
+local pin = Instance.new("Frame")
+pin.AnchorPoint = Vector2.new(0.5, 0.5)
+pin.Position = UDim2.new(0.5, 0, 0, 14)
+pin.Size = UDim2.fromOffset(13, 13)
+pin.Rotation = 45
+pin.BackgroundColor3 = Paper.MARK
+pin.BorderSizePixel = 0
+pin.Parent = marker
+local edge = Instance.new("UIStroke")
+edge.Color = Paper.PAPER
+edge.Thickness = 2.5
+edge.Parent = pin
+local away = Paper.text(marker, 13, Paper.INK, Enum.FontWeight.Bold)
+away.Position = UDim2.fromOffset(0, 28)
+away.TextXAlignment = Enum.TextXAlignment.Center
+local outline = Instance.new("UIStroke")
+outline.Color = Paper.PAPER
+outline.Thickness = 1.5
+outline.Transparency = 0.3
+outline.Parent = away
+
+local function place()
+	local camera = workspace.CurrentCamera
+	local character = player.Character
+	local target = current and current.target
+	local position = if typeof(target) == "Vector3" then target elseif target then positionOf(target) else nil
+	if not camera or not character or not position then
+		marker.Visible = false
+		return
+	end
+	local distance = ((character:GetPivot().Position - position) * Vector3.new(1, 0, 1)).Magnitude
+	marker.Visible = distance > NEAR
+	if not marker.Visible then
+		return
+	end
+	local view = camera.ViewportSize
+	local point = camera:WorldToViewportPoint(position + Vector3.new(0, 3, 0))
+	local middle = view / 2
+	local offset = Vector2.new(point.X, point.Y) - middle
+	if point.Z < 0 then
+		offset = -offset
+		offset = Vector2.new(offset.X, math.max(offset.Y, view.Y)) -- behind: along the bottom
+	end
+	local room = Vector2.new(middle.X - 60, middle.Y - 90)
+	local over = math.max(math.abs(offset.X) / room.X, math.abs(offset.Y) / room.Y)
+	if over > 1 then
+		offset /= over
+	end
+	-- out from under the board
+	local at = middle + offset
+	local corner = board.AbsolutePosition + board.AbsoluteSize
+	if at.X < corner.X + 40 and at.Y < corner.Y + 40 then
+		at = Vector2.new(corner.X + 40, at.Y)
+	end
+	local inset = gui.AbsolutePosition
+	marker.Position = UDim2.fromOffset(at.X - inset.X, at.Y - inset.Y)
+	local beat = 13 + 2 * math.max(0, math.sin(os.clock() * 4))
+	pin.Size = UDim2.fromOffset(beat, beat)
+	away.Text = `{math.round(distance)}`
+end
+
+---------------------------------------------------------------- when something is achieved
+
+local banner = Instance.new("Frame")
+banner.Name = "Banner"
+banner.AnchorPoint = Vector2.new(0.5, 0)
+banner.Position = UDim2.fromScale(0.5, 0.12)
+banner.Size = UDim2.fromOffset(460, 96)
+banner.BackgroundTransparency = 1
+banner.Visible = false
+banner.Parent = gui
+Paper.list(banner, 6).HorizontalAlignment = Enum.HorizontalAlignment.Center
+local headline = ordered(Paper.text(banner, 30, Paper.INK, Enum.FontWeight.Bold), 1)
+local line = Instance.new("Frame")
+line.BackgroundColor3 = Paper.MARK
+line.BorderSizePixel = 0
+line.Size = UDim2.fromOffset(0, 2)
+line.LayoutOrder = 2
+line.Parent = banner
+local under = ordered(Paper.text(banner, 16, Paper.INK), 3)
+for _, label in { headline, under } do
+	label.TextXAlignment = Enum.TextXAlignment.Center
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Paper.PAPER
+	stroke.Thickness = 1.5
+	stroke.Transparency = 0.35
+	stroke.Parent = label
+end
+
+local function fade(to: number, time: number)
+	for _, item in banner:GetDescendants() do
+		local goal: { [string]: number }? = if item:IsA("TextLabel") then { TextTransparency = to }
+			elseif item:IsA("UIStroke") then { Transparency = 0.35 + 0.65 * to }
+			elseif item:IsA("Frame") then { BackgroundTransparency = to }
+			else nil
+		if goal then
+			TweenService:Create(item, TweenInfo.new(time), goal):Play()
+		end
+	end
+end
+
+local function ring(volume: number, pitch: number)
+	local bell = Instance.new("Sound")
+	bell.SoundId = "rbxassetid://9113421363"
+	bell.Volume = volume
+	bell.PlaybackSpeed = pitch
+	bell.PlayOnRemove = true
+	bell.Parent = SoundService
+	bell:Destroy()
+end
+
+local queue: { { string } } = {}
+local telling = false
+local function announce(head: string, text: string)
+	table.insert(queue, { head, text })
+	if telling then
+		return
+	end
+	telling = true
+	task.spawn(function()
+		while #queue > 0 do
+			local said = table.remove(queue, 1) :: { string }
+			headline.Text, under.Text = said[1], said[2]
+			line.Size = UDim2.fromOffset(0, 2)
+			fade(1, 0)
+			banner.Visible = true
+			fade(0, 0.35)
+			TweenService:Create(line, TweenInfo.new(0.7, Enum.EasingStyle.Quint), { Size = UDim2.fromOffset(220, 2) }):Play()
+			ring(0.6, 0.8)
+			task.wait(4)
+			fade(1, 0.6)
+			task.wait(0.7)
+			banner.Visible = false
+		end
+		telling = false
+	end)
+end
+
+-- "+2 firewood", from the hands that brought it up to the board
+local function float(text: string)
+	local camera = workspace.CurrentCamera
+	local character = player.Character
+	if not camera or not character then
+		return
+	end
+	local point = camera:WorldToViewportPoint(character:GetPivot().Position + Vector3.new(0, 3.5, 0))
+	local label = Paper.text(gui, 20, Paper.INK, Enum.FontWeight.Bold)
+	label.AnchorPoint = Vector2.new(0.5, 0.5)
+	label.Size = UDim2.fromOffset(260, 0)
+	label.TextXAlignment = Enum.TextXAlignment.Center
+	label.Position = UDim2.fromOffset(point.X - gui.AbsolutePosition.X, point.Y - gui.AbsolutePosition.Y)
+	label.Text = text
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Paper.PAPER
+	stroke.Thickness = 2
+	stroke.Parent = label
+	local size = Instance.new("UIScale")
+	size.Scale = 0.5
+	size.Parent = label
+	TweenService:Create(size, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	task.delay(0.8, function()
+		local leaving = TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		TweenService:Create(size, leaving, { Scale = 0.5 }):Play()
+		local tween = TweenService:Create(label, leaving, { Position = UDim2.fromOffset(120, 60), TextTransparency = 0.5 })
+		tween.Completed:Once(function()
+			label:Destroy()
+		end)
+		tween:Play()
+	end)
+end
+
+local acted = 0 -- when this player last finished something
+local function onPrompt(prompt: Instance)
+	(prompt :: ProximityPrompt).Triggered:Connect(function(who)
+		if who == player then
+			acted = os.clock()
+		end
+	end)
+end
+CollectionService:GetInstanceAddedSignal("WorkPrompt"):Connect(onPrompt)
+for _, prompt in CollectionService:GetTagged("WorkPrompt") do
+	onPrompt(prompt)
+end
+
+local known: { [string]: number } = {}
+for attribute, value in work:GetAttributes() do
+	known[attribute] = value :: number
+end
+local owner: { [string]: { string } } = {}
+for profession, list in Professions.TASKS do
+	for _, job in list do
+		owner["Done_" .. job.id] = { profession, job.text }
+	end
+end
+
+---------------------------------------------------------------- keeping up
+
+local waiting = false
+local function update()
+	if waiting then
+		return
+	end
+	waiting = true
+	task.defer(function()
+		waiting = false
+		current = choose()
+		write()
+	end)
+end
+
+work.AttributeChanged:Connect(function(attribute)
+	local value = (work:GetAttribute(attribute) or 0) :: number
+	local gained = value - (known[attribute] or 0)
+	known[attribute] = value
+	local mine = os.clock() - acted < 1.5
+	local thing = attribute:match("^Stock_(.+)")
+	if thing and gained > 0 and mine then
+		float(`+{gained} {thing:lower()}`)
+	end
+	local whose = owner[attribute]
+	if whose and gained > 0 then
+		for _, job in Professions.TASKS[whose[1]] do
+			if "Done_" .. job.id == attribute then
+				local _, target = progress(job)
+				if value >= target and value - gained < target then
+					announce(whose[2], `The {whose[1]}s did their part. {if whose[1] == player:GetAttribute("Profession") then "Good work." else "The Glade is better for it."}`)
+				elseif mine then
+					ring(0.18, 1.25)
+				end
+			end
+		end
+	end
+	update()
+end)
+player.AttributeChanged:Connect(function(attribute)
+	if attribute ~= "Strike" then
+		update()
+	end
+end)
+player:GetAttributeChangedSignal("Profession"):Connect(function()
+	local own = player:GetAttribute("Profession") :: string?
+	current = nil
+	if own then
+		announce(`You are a {own}`, Professions.PURPOSE[own])
+	end
+end)
+
+local function fit()
+	local camera = workspace.CurrentCamera
+	scale.Scale = if camera then math.clamp(camera.ViewportSize.Y / 720, 0.72, 1.15) else 1
+end
+workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+fit()
+gui.Parent = player:WaitForChild("PlayerGui")
+RunService.PreRender:Connect(place)
+
+local own = player:GetAttribute("Profession") :: string?
+if own then
+	announce(`You are a {own}`, Professions.PURPOSE[own])
+end
+while true do
+	update() -- the nearest place changes as the player walks
+	task.wait(0.5)
+end

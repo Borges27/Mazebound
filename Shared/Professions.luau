@@ -7,6 +7,8 @@ export type Task = {
 	text: string,
 	target: number, -- for a full lobby
 	stock: { string }?, -- what the task depends on, shown next to it
+	steps: { { action: string, text: string } }, -- the prompts to go through, in order
+	blocked: string, -- why there is nothing to do for it now
 }
 
 -- slots open in this order, so the most necessary work is always covered first (CLAUDE.md, "Smaller Lobbies")
@@ -24,30 +26,88 @@ Professions.COVERED_BY = {
 	Medic = "Farmer",
 } :: { [string]: string }
 
+-- what a player is told on becoming one
+Professions.PURPOSE = {
+	Runner = "Learn the maze. Bring back what you see.",
+	Builder = "Close the gates before the night opens them.",
+	Farmer = "Everyone here eats what you grow.",
+	Medic = "Keep them alive until there is a way out.",
+	Cook = "Nobody runs, builds or fights on an empty stomach.",
+	Maintainer = "Without firewood and timber, nothing else works.",
+} :: { [string]: string }
+
 Professions.TASKS = {
 	Runner = {
-		{ id = "Explore", text = "Sketch new parts of the maze", target = 16 },
-		{ id = "Draw", text = "Draw your sketches on the map, in the Map Room", target = 16 },
+		{
+			id = "Explore", text = "Explore the maze", target = 16,
+			steps = {  },
+			blocked = "",
+		},
+		{
+			id = "Draw", text = "Draw the map", target = 16,
+			steps = { { action = "Draw your sketches", text = "Draw your sketches on the map, in the Map Room" } },
+			blocked = "Sketch new parts of the maze first.",
+		},
 	},
 	Builder = {
-		{ id = "Barricade", text = "Saw planks in the Workshop and board up the gates", target = 10, stock = { "Wood" } },
-		{ id = "Fence", text = "Mend the broken rails of the animal pens", target = 3 },
+		{
+			id = "Barricade", text = "Board up the gates", target = 10, stock = { "Wood" },
+			steps = { { action = "Saw planks", text = "Saw planks in the Workshop" }, { action = "Nail the planks", text = "Nail them across a gate" } },
+			blocked = "No wood left in the Storage. The Maintainers bring logs.",
+		},
+		{
+			id = "Fence", text = "Mend the pens", target = 3,
+			steps = { { action = "Saw planks", text = "Saw planks in the Workshop" }, { action = "Mend the rail", text = "Mend the broken rail at the pens" } },
+			blocked = "Every fence is standing.",
+		},
 	},
 	Farmer = {
-		{ id = "Harvest", text = "Harvest the Gardens for the Kitchen", target = 8 },
-		{ id = "Water", text = "Water the bare rows from the tank", target = 6 },
+		{
+			id = "Harvest", text = "Feed the Kitchen", target = 8,
+			steps = { { action = "Harvest", text = "Harvest a ripe row in the Gardens" }, { action = "Store the vegetables", text = "Take the basket to the Kitchen" } },
+			blocked = "Nothing is ripe. Water the bare rows.",
+		},
+		{
+			id = "Water", text = "Water the Gardens", target = 6,
+			steps = { { action = "Fill a bucket", text = "Fill a bucket at the water tank" }, { action = "Water", text = "Pour it on a bare row" } },
+			blocked = "No row is bare yet.",
+		},
 	},
 	Medic = {
-		{ id = "Herbs", text = "Pick herbs in the wood for the Infirmary", target = 6 },
-		{ id = "Medicine", text = "Prepare medicine and treat the injured", target = 3, stock = { "Herbs", "Medicine" } },
+		{
+			id = "Herbs", text = "Gather herbs", target = 6,
+			steps = { { action = "Pick herbs", text = "Pick herbs at the edge of the wood" }, { action = "Store the herbs", text = "Take them to the Infirmary" } },
+			blocked = "The bushes need time to grow back.",
+		},
+		{
+			id = "Medicine", text = "Prepare medicine", target = 3, stock = { "Herbs", "Medicine" },
+			steps = { { action = "Prepare medicine", text = "Grind the herbs in the Infirmary" } },
+			blocked = "Medicine takes 2 bunches of herbs.",
+		},
 	},
 	Cook = {
-		{ id = "Cook", text = "Cook stew and serve it at the tables", target = 4, stock = { "Ingredients", "Firewood" } },
-		{ id = "Forage", text = "Pick berries from the bushes", target = 5 },
+		{
+			id = "Cook", text = "Cook for the Glade", target = 4, stock = { "Ingredients", "Firewood" },
+			steps = { { action = "Cook stew", text = "Cook stew on the Kitchen fire" }, { action = "Serve the stew", text = "Serve it at a table" } },
+			blocked = "Stew takes 2 ingredients and firewood.",
+		},
+		{
+			id = "Forage", text = "Pick berries", target = 5,
+			steps = { { action = "Pick berries", text = "Pick berries from the bushes" }, { action = "Store the berries", text = "Take them to the Kitchen" } },
+			blocked = "The bushes need time to grow back.",
+		},
 	},
 	Maintainer = {
-		{ id = "Firewood", text = "Bring firewood from the fallen trunks to the Kitchen", target = 6 },
-		{ id = "Timber", text = "Carry logs from the Timber Yard to the Storage", target = 5 },
+		{
+			id = "Firewood", text = "Keep the fire going", target = 6,
+			steps = { { action = "Gather firewood", text = "Chop firewood from a fallen trunk" }, { action = "Stack the firewood", text = "Stack it by the Kitchen fire" } },
+			blocked = "",
+		},
+		{
+			id = "Timber", text = "Stock the timber", target = 5,
+			steps = { { action = "Lift a log", text = "Lift a log in the Timber Yard" }, { action = "Store the log", text = "Carry it to the Storage" } },
+			blocked = "",
+		},
 	},
 } :: { [string]: { Task } }
 

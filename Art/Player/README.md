@@ -64,3 +64,27 @@ for its own player. The lurch and the shivering are in `src/_infected.py`; rebui
 The jump and the fall go in Avatar Settings, like the walk. Roblox has no landing, so `Client/Landing.local.luau` plays
 the two landings from the `Animation` objects in `ReplicatedStorage.LandingAnimations`. When the player keeps running,
 the landing is only a short dip. The poses are in `src/_air.py`; rebuild them like the others.
+
+## Work
+
+The tasks of the professions, as loops played while a prompt is held:
+
+| Animation | Work | Asset id |
+|---|---|---|
+| `Work_Chop` | Splitting firewood, axe in both hands | 108334047723269 |
+| `Work_Saw` | Sawing planks | 85058278851535 |
+| `Work_Hammer` | Nailing planks and rails | 75088785524562 |
+| `Work_Harvest` | Pulling up vegetables | 120766099858000 |
+| `Work_Pick` | Berries and herbs | 78179151144931 |
+| `Work_Stir` | The stew | 91978773779031 |
+| `Work_Grind` | Medicine, with the pestle | 115292563163331 |
+| `Work_Draw` | The map of the maze | 124938302417580 |
+| `Work_Eat` | A bowl of stew | 70692405549013 |
+| `Work_Treat` | Bandaging somebody else | 81888635341613 |
+| `Work_Lift` | A log out of the pile | 92579065061522 |
+| `Work_Lean` | Pouring, filling a bucket, storing | 115268733256661 |
+
+- The `Animation` objects are in `ReplicatedStorage.WorkAnimations`, in the place file.
+- `Shared/Works.luau` ties each work to its animation, its tool, where to stand and its sounds. The tools are built in `Shared/Props.luau`.
+- The strikes are markers inside the animations. `Client/Working.local.luau` plays the sounds and the chips from them, so they land with the blow.
+- `src/_work.py` and `src/_pick.py` hold what the works share; rebuild them like the others.

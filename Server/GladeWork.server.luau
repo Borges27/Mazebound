@@ -1,7 +1,7 @@
 --!strict
 -- The work of the Glade: what can be done, where, by whom, and what it gives.
 -- Every place of work is a ProximityPrompt. The server decides; the client only hides the prompts its player cannot use
--- (Client/Work), from the prompt's attributes: Profession, Carrying (what must be in the hands, "" for nothing) and Ready.
+-- (Client/Prompts), from the prompt's attributes: Profession, Carrying (what must be in the hands, "" for nothing) and Ready.
 -- ReplicatedStorage.Work holds what the community has and has done, as attributes: Stock_<thing> and Done_<task>.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10,7 +10,7 @@ local Carrying = require(script.Parent.Carrying)
 local PlayerCondition = require(script.Parent.PlayerCondition)
 local Roster = require(script.Parent.Roster)
 
-local REACH = 11
+local REACH = 9
 local REGROW = 60 -- bushes
 local GROW = 50 -- a watered row, from bare to ripe
 local GROW_STEPS = 5
@@ -38,6 +38,7 @@ work.Parent = ReplicatedStorage
 type Job = {
 	profession: string?, -- nil: anybody
 	action: string,
+	work: string?, -- how it looks: Shared/Works
 	object: string,
 	hold: number,
 	carrying: string?, -- must be in the hands, and loses one use
@@ -110,17 +111,26 @@ local function offer(parent: Instance, job: Job): ProximityPrompt
 	prompt.ActionText = job.action
 	prompt.ObjectText = job.object
 	prompt.HoldDuration = job.hold
-	prompt.MaxActivationDistance = REACH
+	-- The engine measures to where the server has the spot, but on long things each client moves it beside its player.
+	-- So here it reaches to the ends, the client goes back to REACH, and distance() below is the real check.
+	local part = (if parent:IsA("Attachment") then parent.Parent else parent) :: BasePart
+	prompt.MaxActivationDistance = REACH + part.Size.Magnitude / 2
+	prompt:SetAttribute("Reach", REACH)
 	prompt.RequiresLineOfSight = false
 	prompt:SetAttribute("Profession", job.profession)
 	prompt:SetAttribute("Carrying", job.carrying or "")
 	prompt:SetAttribute("Hold", job.hold)
+	prompt:SetAttribute("Work", job.work)
+	prompt.Style = Enum.ProximityPromptStyle.Custom -- drawn by Client/Prompts
 	prompt:SetAttribute("Ready", possible(job))
 	prompt:AddTag("WorkPrompt")
 
 	local began: { [Player]: number } = {}
 	prompt.PromptButtonHoldBegan:Connect(function(player)
 		began[player] = os.clock()
+		if player.Character then
+			player.Character:SetAttribute("Leaning", job.work) -- tells the others which gesture this is
+		end
 	end)
 	prompt.PromptButtonHoldEnded:Connect(function(player)
 		task.defer(function()
@@ -186,6 +196,13 @@ local function along(part: BasePart): Attachment
 	return attachment
 end
 
+-- on a shelf, at the height of the chest
+local function atHand(shelf: BasePart): Attachment
+	local attachment = along(shelf)
+	attachment.WorldPosition = shelf.Position - Vector3.new(0, shelf.ExtentsSize.Y / 2 - 3.6, 0)
+	return attachment
+end
+
 ---------------------------------------------------------------- Farmer
 
 local function garden()
@@ -211,7 +228,7 @@ local function garden()
 		end
 		local place = along(row)
 		offer(place, {
-			profession = "Farmer", action = "Harvest", object = "Ripe row", hold = 3, gives = "Vegetables",
+			profession = "Farmer", action = "Harvest", work = "Harvest", object = "Ripe row", hold = 3, gives = "Vegetables",
 			ready = function()
 				return state == "Ripe"
 			end,
@@ -221,7 +238,7 @@ local function garden()
 			end,
 		})
 		offer(place, {
-			profession = "Farmer", action = "Water", object = "Bare row", hold = 2, carrying = "Water", counts = "Water",
+			profession = "Farmer", action = "Water", work = "Pour", object = "Bare row", hold = 2, carrying = "Water", counts = "Water",
 			ready = function()
 				return state == "Bare"
 			end,
@@ -241,7 +258,7 @@ local function garden()
 		})
 	end
 	for _, trough in parts("WaterTank", "Trough") do
-		offer(onTop(trough), { profession = "Farmer", action = "Fill a bucket", object = "Water tank", hold = 2, gives = "Water" })
+		offer(along(trough), { profession = "Farmer", action = "Fill a bucket", work = "Fill", object = "Water tank", hold = 2, gives = "Water" })
 	end
 end
 
@@ -262,40 +279,36 @@ end
 
 local function kitchen()
 	for _, sacks in parts("Kitchen", "Sacks") do
-		local place = onTop(sacks)
+		local place = along(sacks)
 		offer(place, {
-			profession = "Farmer", action = "Store the vegetables", object = "Kitchen", hold = 1, carrying = "Vegetables",
+			profession = "Farmer", action = "Store the vegetables", work = "Place", object = "Kitchen", hold = 1, carrying = "Vegetables",
 			makes = { Ingredients = 1 }, counts = "Harvest",
 		})
 		offer(place, {
-			profession = "Cook", action = "Store the berries", object = "Kitchen", hold = 1, carrying = "Berries",
+			profession = "Cook", action = "Store the berries", work = "Place", object = "Kitchen", hold = 1, carrying = "Berries",
 			makes = { Ingredients = 1 }, counts = "Forage",
 		})
 	end
 	for _, bush in parts("Bushes", "Bush_Leaves") do
-		pickable(bush, { profession = "Cook", action = "Pick berries", object = "Bush", hold = 3, gives = "Berries" })
+		pickable(bush, { profession = "Cook", action = "Pick berries", work = "Pick", object = "Bush", hold = 3, gives = "Berries" })
 	end
-	-- the fire is under the lowest stone of the chimney
-	local hearth: BasePart? = nil
-	for _, stone in parts("Kitchen", "Chimney") do
-		if not hearth or stone.Position.Y < hearth.Position.Y then
-			hearth = stone
-		end
-	end
-	if hearth then
-		offer(spot(hearth, hearth.Position + Vector3.new(0, 2.5, 3)), {
-			profession = "Cook", action = "Cook stew", object = "Hearth", hold = 5, gives = "Stew",
+	local fire = parts("Kitchen", "Firewood")[1]
+	if fire then
+		local pot = spot(fire, fire.Position + Vector3.new(0, 1.9, 0.2)) -- Client/Stores hangs it there
+		pot:SetAttribute("Side", Vector3.zAxis) -- the open side of the hearth
+		offer(pot, {
+			profession = "Cook", action = "Cook stew", work = "Stir", object = "Hearth", hold = 5, gives = "Stew",
 			uses = { Ingredients = 2, Firewood = 1 },
 		})
 	end
 	for _, table_ in parts("Kitchen", "Table") do
-		local place = onTop(table_)
+		local place = along(table_)
 		offer(place, {
-			profession = "Cook", action = "Serve the stew", object = "Table", hold = 1.5, carrying = "Stew",
+			profession = "Cook", action = "Serve the stew", work = "Place", object = "Table", hold = 1.5, carrying = "Stew",
 			makes = { Meals = 4 }, counts = "Cook",
 		})
 		offer(place, {
-			action = "Eat", object = "Stew", hold = 2.5, uses = { Meals = 1 },
+			action = "Eat", work = "Eat", object = "Stew", hold = 2.5, uses = { Meals = 1 },
 			ready = function(player)
 				local humanoid = player and player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 				return not humanoid or humanoid.Health < humanoid.MaxHealth
@@ -312,16 +325,53 @@ end
 
 ---------------------------------------------------------------- Maintainer
 
+-- where a tree lies at the edge of the wood, and how it is turned
+local FELLED = { CFrame.new(-130, 0, 78) * CFrame.Angles(0, 0.2, 0), CFrame.new(-151, 0, 70) * CFrame.Angles(0, 0.85, 0) }
+
+-- one of the standing trees, copied and laid down; returns the part along its trunk
+local function fell(place: CFrame): BasePart?
+	local tree: BasePart?, trunk: BasePart? = nil, nil
+	for _, wood in glade:WaitForChild("Deadheads"):GetChildren() do
+		if wood:IsA("BasePart") and wood.Name == "TreeB_Wood" and (not tree or wood.Size.Y < tree.Size.Y) then
+			tree = wood
+		end
+	end
+	if not tree then
+		return nil
+	end
+	local foot, nearest = tree.Position - Vector3.new(0, tree.Size.Y / 2, 0), math.huge
+	for _, candidate in parts("Deadheads", "Trunk") do
+		local away = (candidate.Position - foot).Magnitude
+		if away < nearest then
+			trunk, nearest = candidate, away
+		end
+	end
+	local ground = workspace:Raycast(Vector3.new(place.X, 12, place.Z), Vector3.new(0, -30, 0))
+	if not trunk or not ground then
+		return nil
+	end
+	local lying, wood = trunk:Clone(), tree:Clone()
+	lying.CFrame = place.Rotation * CFrame.Angles(0, math.pi / 2, 0) + Vector3.new(place.X, ground.Position.Y + trunk.Size.Y * 0.42, place.Z)
+	wood.CFrame = lying.CFrame * trunk.CFrame:ToObjectSpace(tree.CFrame)
+	lying.Name, wood.Name = "FelledTrunk", "FelledTree"
+	wood.Parent = workspace
+	lying.Parent = workspace
+	return lying
+end
+
 local function hauling()
-	for _, trunk in parts("Deadheads", "Trunk") do
-		if trunk.Position.Y < 3 then -- the fallen ones
-			offer(along(trunk), { profession = "Maintainer", action = "Gather firewood", object = "Fallen trunk", hold = 4, gives = "Firewood" })
+	for _, place in FELLED do
+		local trunk = fell(place)
+		if trunk then
+			offer(along(trunk), {
+				profession = "Maintainer", action = "Gather firewood", work = "Chop", object = "Fallen tree", hold = 4, gives = "Firewood",
+			})
 		end
 	end
 	local pile = parts("Kitchen", "Firewood")[1]
 	if pile then
 		offer(pile, {
-			profession = "Maintainer", action = "Stack the firewood", object = "Kitchen", hold = 1, carrying = "Firewood",
+			profession = "Maintainer", action = "Stack the firewood", work = "Place", object = "Kitchen", hold = 1, carrying = "Firewood",
 			makes = { Firewood = 2 }, counts = "Firewood",
 		})
 	end
@@ -333,12 +383,12 @@ local function hauling()
 		-- at the end of the pile, where a log is pulled out
 		local log = logs[1]
 		offer(spot(log, log.Position + Vector3.new(-log.ExtentsSize.X / 2, 1.5, 0)), {
-			profession = "Maintainer", action = "Lift a log", object = "Timber Yard", hold = 3, gives = "Log",
+			profession = "Maintainer", action = "Lift a log", work = "Lift", object = "Timber Yard", hold = 3, gives = "Log",
 		})
 	end
 	for _, shelf in parts("Storage", "Shelf") do
-		offer(shelf, {
-			profession = "Maintainer", action = "Store the log", object = "Storage", hold = 1.5, carrying = "Log",
+		offer(atHand(shelf), {
+			profession = "Maintainer", action = "Store the log", work = "Place", object = "Storage", hold = 1.5, carrying = "Log",
 			makes = { Wood = 2 }, counts = "Timber",
 		})
 	end
@@ -366,8 +416,10 @@ local function barricade(gate: Model)
 		part.Parent = boards
 	end
 	local nailed = 0
-	offer(spot(rail, rail.Position + inward * 9 + Vector3.new(0, 3, 0)), {
-		profession = "Builder", action = "Nail the planks", object = "Gate", hold = 4, carrying = "Planks", counts = "Barricade",
+	local place = spot(rail, rail.Position + inward * 9 + Vector3.new(0, 3, 0))
+	place:SetAttribute("Side", inward)
+	offer(place, {
+		profession = "Builder", action = "Nail the planks", work = "Hammer", object = "Gate", hold = 4, carrying = "Planks", counts = "Barricade",
 		ready = function()
 			return nailed < BOARDS
 		end,
@@ -402,7 +454,7 @@ local function fences()
 	for _, rail in rails do
 		local whole = rail.CFrame
 		offer(along(rail), {
-			profession = "Builder", action = "Mend the rail", object = "Broken fence", hold = 3, carrying = "Planks", counts = "Fence",
+			profession = "Builder", action = "Mend the rail", work = "Hammer", object = "Broken fence", hold = 3, carrying = "Planks", counts = "Fence",
 			ready = function()
 				return states[rail] == true
 			end,
@@ -442,7 +494,7 @@ end
 local function building()
 	for _, sawhorse in parts("Workshop", "Sawhorse") do
 		offer(onTop(sawhorse), {
-			profession = "Builder", action = "Saw planks", object = "Sawhorse", hold = 4, gives = "Planks", uses = { Wood = 1 },
+			profession = "Builder", action = "Saw planks", work = "Saw", object = "Sawhorse", hold = 4, gives = "Planks", uses = { Wood = 1 },
 		})
 	end
 	local doors = workspace.Map:WaitForChild("Doors")
@@ -463,18 +515,20 @@ local function infirmary()
 		end
 		if clear then
 			table.insert(chosen, bush)
-			pickable(bush, { profession = "Medic", action = "Pick herbs", object = "Undergrowth", hold = 3, gives = "Herbs" })
+			pickable(bush, { profession = "Medic", action = "Pick herbs", work = "Pick", object = "Undergrowth", hold = 3, gives = "Herbs" })
 		end
 	end
 	for _, shelf in parts("Infirmary", "Shelf") do
-		offer(shelf, {
-			profession = "Medic", action = "Store the herbs", object = "Infirmary", hold = 1, carrying = "Herbs",
+		offer(atHand(shelf), {
+			profession = "Medic", action = "Store the herbs", work = "Place", object = "Infirmary", hold = 1, carrying = "Herbs",
 			makes = { Herbs = 1 }, counts = "Herbs",
 		})
 	end
 	for _, bench in parts("Infirmary", "Bench") do
-		offer(onTop(bench), {
-			profession = "Medic", action = "Prepare medicine", object = "Bench", hold = 5, uses = { Herbs = 2 },
+		local place = onTop(bench)
+		place:SetAttribute("Side", Vector3.zAxis) -- the wall is behind it
+		offer(place, {
+			profession = "Medic", action = "Prepare medicine", work = "Grind", object = "Bench", hold = 5, uses = { Herbs = 2 },
 			makes = { Medicine = 1 }, counts = "Medicine",
 		})
 	end
@@ -487,7 +541,7 @@ local function patient(player: Player, character: Model)
 		return
 	end
 	offer(root, {
-		profession = "Medic", action = "Treat the wounds", object = player.DisplayName, hold = 4, uses = { Medicine = 1 },
+		profession = "Medic", action = "Treat the wounds", work = "Treat", object = player.DisplayName, hold = 4, uses = { Medicine = 1 },
 		ready = function(medic)
 			return medic ~= player and PlayerCondition.get(player) == "Injured"
 		end,
@@ -559,7 +613,7 @@ local function mapping()
 	end
 
 	offer(onTop(desk), {
-		profession = "Runner", action = "Draw your sketches", object = "Map of the maze", hold = 4,
+		profession = "Runner", action = "Draw your sketches", work = "Draw", object = "Map of the maze", hold = 4,
 		ready = function(player)
 			return not player or next(sketches[player] or {}) ~= nil
 		end,
