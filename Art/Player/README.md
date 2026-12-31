@@ -38,3 +38,16 @@ What a sting does to the body, by `InfectionStage`:
 - `src/infection.py` draws the pictures (Blender). They follow Roblox's body cages, so they fit any head.
 - `studio/infection_marks.luau` builds `ReplicatedStorage.InfectionMarks` from the published images. Run it in Studio after changing an id, then save the place.
 - `Client/InfectionMarks.local.luau` copies the marks onto each player and fades them with the stage. A dead body keeps them, a cured player loses them.
+
+## Infected movement
+
+| Animation | Stage | Length | Ground speed at normal playback | Asset id |
+|---|---|---:|---:|---|
+| `Infected_Arm` | Infection: only the left arm, over the usual movement | 4 s | - | 129191992553891 |
+| `Symptoms_Idle` | Symptoms: sways, three coughs | 8 s | - | 114833585470995 |
+| `Symptoms_Move` | Symptoms: wide, uneven steps | 4 s | 12 studs/s | 108961379395941 |
+| `Critical_Idle` | Critical: propped on a knee, the legs give | 8 s | - | 121689657321413 |
+| `Critical_Move` | Critical: folded, drags the right foot | 4.2 s | 8 studs/s | 123044015547211 |
+
+The `Animation` objects are in `ReplicatedStorage.InfectedAnimations`. `Client/InfectedMovement.local.luau` plays them
+for its own player. The lurch and the shivering are in `src/_infected.py`; rebuild them like the others.
