@@ -51,3 +51,16 @@ What a sting does to the body, by `InfectionStage`:
 
 The `Animation` objects are in `ReplicatedStorage.InfectedAnimations`. `Client/InfectedMovement.local.luau` plays them
 for its own player. The lurch and the shivering are in `src/_infected.py`; rebuild them like the others.
+
+## Jump, fall and landing
+
+| Animation | When | Length | Asset id |
+|---|---|---:|---|
+| `Player_Jump` | Roblox shows its first 0.31 s, then blends into the fall | 0.7 s | 102758484910109 |
+| `Player_Fall` | Until the ground, loop | 0.8 s | 138702720852129 |
+| `Player_Land` | Landing from a jump | 0.7 s | 128707123990207 |
+| `Player_LandHard` | Landing faster than 75 studs/s, a fall of about 14 studs | 1.6 s | 100407699121401 |
+
+The jump and the fall go in Avatar Settings, like the walk. Roblox has no landing, so `Client/Landing.local.luau` plays
+the two landings from the `Animation` objects in `ReplicatedStorage.LandingAnimations`. When the player keeps running,
+the landing is only a short dip. The poses are in `src/_air.py`; rebuild them like the others.
