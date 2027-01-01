@@ -29,7 +29,8 @@ local glade = workspace:WaitForChild("Map"):WaitForChild("Glade")
 
 local work = Instance.new("Folder")
 work.Name = "Work"
-for thing, amount in { Ingredients = 2, Firewood = 2, Meals = 0, Wood = 2, Herbs = 0, Medicine = 1 } do
+local AT_FIRST = { Ingredients = 2, Firewood = 2, Meals = 0, Wood = 2, Herbs = 0, Medicine = 1, Metal = 0, Fabric = 0 }
+for thing, amount in AT_FIRST do
 	work:SetAttribute("Stock_" .. thing, amount)
 end
 local putDown = Instance.new("RemoteEvent")
@@ -53,6 +54,7 @@ type Job = {
 }
 
 local jobs: { [ProximityPrompt]: Job } = {}
+local resets: { () -> () } = {} -- what puts each place back as it was, for a new session
 
 local function stock(thing: string): number
 	return work:GetAttribute("Stock_" .. thing) :: number
@@ -228,6 +230,13 @@ local function garden()
 			plants.Size = Vector3.new(size.X, math.max(0.1, size.Y * share), size.Z)
 			plants.CFrame = base * CFrame.new(0, plants.Size.Y / 2, 0)
 		end
+		local sown = 0 -- a row that was reset does not go on growing
+		table.insert(resets, function()
+			sown += 1
+			state = "Ripe"
+			row.Color = bare
+			grow(1)
+		end)
 		local place = along(row)
 		offer(place, {
 			profession = "Farmer", action = "Harvest", work = "Harvest", object = "Ripe row", hold = 3, gives = "Vegetables",
@@ -247,9 +256,14 @@ local function garden()
 			done = function()
 				state = "Growing"
 				row.Color = bare:Lerp(Color3.new(), 0.35)
+				sown += 1
+				local this = sown
 				task.spawn(function()
 					for step = 1, GROW_STEPS do
 						task.wait(GROW / GROW_STEPS)
+						if sown ~= this then
+							return
+						end
 						grow(step / GROW_STEPS)
 					end
 					row.Color = bare
@@ -422,6 +436,10 @@ local function barricade(gate: Model)
 		part.Parent = boards
 	end
 	local nailed = 0
+	table.insert(resets, function()
+		boards:ClearAllChildren()
+		nailed = 0
+	end)
 	local place = spot(rail, rail.Position + inward * 9 + Vector3.new(0, 3, 0))
 	place:SetAttribute("Side", inward)
 	offer(place, {
@@ -740,18 +758,19 @@ local function mapping()
 	end)
 
 	local explored: { [string]: number } = {} -- the night after which somebody last sketched it
+	table.insert(resets, function() -- nobody knows this maze
+		for _, square in drawn do
+			square.frame:Destroy()
+		end
+		drawn, explored = {}, {}
+		for player in sketches do
+			forget(player)
+		end
+	end)
 	local night = 0
 	while true do
 		task.wait(1)
-		if Maze.night() < night then -- another session: nobody knows this maze
-			for _, square in drawn do
-				square.frame:Destroy()
-			end
-			drawn, explored = {}, {}
-			for player in sketches do
-				forget(player)
-			end
-		elseif Maze.night() > night then
+		if Maze.night() > night then
 			for _, square in drawn do
 				paint(square)
 			end
@@ -821,7 +840,6 @@ local function onPlayer(player: Player)
 	end
 end
 
-Roster.start()
 garden()
 kitchen()
 hauling()
@@ -831,4 +849,21 @@ Players.PlayerAdded:Connect(onPlayer)
 for _, player in Players:GetPlayers() do
 	task.spawn(onPlayer, player)
 end
+-- every morning the day's tasks start again
+workspace:GetAttributeChangedSignal("Day"):Connect(function()
+	for attribute in work:GetAttributes() do
+		if attribute:match("^Done_") then
+			work:SetAttribute(attribute, 0)
+		end
+	end
+end)
+workspace:GetAttributeChangedSignal("MazeSeed"):Connect(function()
+	for thing, amount in AT_FIRST do
+		work:SetAttribute("Stock_" .. thing, amount)
+	end
+	for _, reset in resets do
+		reset()
+	end
+	refresh()
+end)
 mapping() -- last: it keeps watching the maze

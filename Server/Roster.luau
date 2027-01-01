@@ -2,7 +2,8 @@
 -- The one owner of who does what. Others read it from attributes on the Player:
 --   Profession       - what the player was given
 --   Duty_<profession> - how fast the player does that work: 1, 0.5 when covering for lack of anyone better, or nothing
--- There is no lobby yet, so a player gets the first free slot on joining. When there is a session, it deals the slots at random.
+-- Slots are dealt at random when a session begins; whoever comes later takes the first free one. Who comes back from the dead has
+-- none: a Greenie, who helps with everything at half speed.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -42,8 +43,12 @@ end
 
 function Roster.duty(player: Player, profession: string): number?
 	local own = player:GetAttribute("Profession")
-	if own == profession then
+	if own == nil then
+		return nil -- not here yet
+	elseif own == profession then
 		return 1
+	elseif own == Professions.GREENIE then
+		return UNTRAINED
 	elseif count(profession, true) > 0 then
 		return nil
 	end
@@ -63,12 +68,32 @@ local function refresh()
 end
 
 local function onPlayer(player: Player)
-	if not player:GetAttribute("Profession") then
-		player:SetAttribute("Profession", pick())
-	end
 	player:GetAttributeChangedSignal("Profession"):Connect(refresh)
 	player:GetAttributeChangedSignal("Condition"):Connect(refresh)
 	refresh()
+end
+
+-- the first free slot, for a player without one
+function Roster.assign(player: Player)
+	if not player:GetAttribute("Profession") then
+		player:SetAttribute("Profession", pick())
+	end
+end
+
+function Roster.demote(player: Player)
+	player:SetAttribute("Profession", Professions.GREENIE)
+end
+
+-- a new session: everybody's slot, in a random order
+function Roster.deal()
+	local players = Players:GetPlayers()
+	for _, player in players do
+		player:SetAttribute("Profession", nil)
+	end
+	Random.new():Shuffle(players)
+	for _, player in players do
+		Roster.assign(player)
+	end
 end
 
 function Roster.start()

@@ -9,7 +9,6 @@ local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Daylight = require(Shared:WaitForChild("Daylight"))
 local Paper = require(Shared:WaitForChild("Paper"))
 local Professions = require(Shared:WaitForChild("Professions"))
 
@@ -33,7 +32,8 @@ end
 local function living(): number
 	local count = 0
 	for _, other in Players:GetPlayers() do
-		if other:GetAttribute("Condition") ~= "Dead" then
+		local condition = other:GetAttribute("Condition")
+		if condition and condition ~= "Dead" and not other:GetAttribute("Escaped") then
 			count += 1
 		end
 	end
@@ -152,14 +152,14 @@ local function choose(): Goal?
 		end
 	end
 	for _, profession in professions do
-		for _, job in Professions.TASKS[profession] do
+		for _, job in Professions.TASKS[profession] or {} do
 			local goal = consider(profession, job, from)
 			if goal then
 				return goal
 			end
 		end
 	end
-	for _, job in Professions.TASKS[own] do
+	for _, job in Professions.TASKS[own] or {} do
 		local done, target = progress(job)
 		local why = if job.id == "Explore" and shut() then "The south gate opens in the morning" else job.blocked
 		if done < target and why ~= "" then
@@ -258,7 +258,7 @@ local function write()
 		Paper.text(steps, 14, Paper.INK).Text = "See who needs a hand."
 	end
 	local order = 0
-	for _, job in Professions.TASKS[own] do
+	for _, job in Professions.TASKS[own] or {} do
 		if not goal or job ~= goal.job then
 			local done, target = progress(job)
 			order += 1
@@ -538,20 +538,35 @@ player:GetAttributeChangedSignal("Profession"):Connect(function()
 end)
 
 -- what everybody hears of the maze
-local first = true
+local boxCame = true
 local function onPhase()
 	local phase = workspace:GetAttribute("MazePhase")
 	if phase == "Open" then
+		local first = workspace:GetAttribute("Day") == 1
+		if workspace:GetAttribute("BoxStopped") then
+			if boxCame then
+				boxCame = false
+				announce("The Box did not come", "No supplies this morning, and nobody new.")
+			end
+		else
+			boxCame = true
+			if not first then
+				announce("The Box is up", "It brought supplies for the day.")
+			end
+		end
 		announce("The south gate opens", if first then "Runners, the maze is yours until sunset." else "The maze moved in the night. Old maps may be wrong.")
-		first = false
 	elseif phase == "Warning" then
 		announce("The maze is closing", "Runners, back to the Glade before the gate shuts.")
 	elseif phase == "Nightfall" then
 		announce("Night is falling", "Everybody back to the Glade. This time the gate stays open.")
 	elseif phase == "Invasion" then
 		announce("The other gates are opening", "Stay together until dawn.")
-	elseif phase == "Closed" and workspace:GetAttribute("DayStarted") and Daylight.hours() < 12 then
-		first = true -- another session
+	elseif phase == "Escape" then
+		announce("First light", "The way out is open. Cross the maze together.")
+	elseif phase == "Escaped" then
+		announce("Out of the maze", "Some of you made it.")
+	elseif phase == "Fallen" then
+		announce("The Glade has fallen", "Nobody is left.")
 	end
 	update()
 end

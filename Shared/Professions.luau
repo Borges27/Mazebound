@@ -17,6 +17,9 @@ Professions.SLOTS = {
 	"Medic", "Builder", "Runner", "Farmer", "Cook", "Maintainer", "Runner",
 }
 
+-- what a player who came back from the dead is: no profession, but a hand for all of them
+Professions.GREENIE = "Greenie"
+
 -- a Runner is covered by a volunteer named by the Leader; until there is a Leader, by anyone
 Professions.COVERED_BY = {
 	Cook = "Farmer",
@@ -34,6 +37,7 @@ Professions.PURPOSE = {
 	Medic = "Keep them alive until there is a way out.",
 	Cook = "Nobody runs, builds or fights on an empty stomach.",
 	Maintainer = "Without firewood and timber, nothing else works.",
+	Greenie = "The Box gave you back. Lend a hand wherever one is missing.",
 } :: { [string]: string }
 
 Professions.TASKS = {

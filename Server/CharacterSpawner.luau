@@ -1,8 +1,8 @@
 --!strict
 -- The one owner of player spawning. Every character gets the same R15 body, so animations line up with tools and other players.
 -- Height, width, head, collider and animations come from Studio's Avatar Settings; this script fixes what those let through.
--- Automatic spawning is off so the first body a player gets is already the right one. Do not call LoadCharacterAsync elsewhere:
--- it would bring back the player's own body.
+-- Automatic spawning is off so the first body a player gets is already the right one, and because the dead wait for the Box
+-- (Server/Box). Do not call LoadCharacterAsync elsewhere: it would bring back the player's own body.
 local Players = game:GetService("Players")
 
 local DEPTH = 0.85
@@ -13,6 +13,8 @@ local HIP_HEIGHT = 2 * BODY_SCALE
 local ATTEMPTS = 3
 local RETRY_DELAY = 1
 local PLAIN_SKIN = Color3.fromRGB(163, 162, 165)
+
+local CharacterSpawner = {}
 
 Players.CharacterAutoLoads = false
 
@@ -65,7 +67,7 @@ local function spawnWith(player: Player, look: HumanoidDescription)
 	end
 end
 
-local function spawnCharacter(player: Player)
+function CharacterSpawner.spawn(player: Player)
 	for _ = 1, ATTEMPTS do
 		if not player.Parent then
 			return
@@ -85,27 +87,4 @@ local function spawnCharacter(player: Player)
 	end
 end
 
-local function onCharacter(player: Player, character: Model)
-	local humanoid = character:WaitForChild("Humanoid", 10)
-	if not humanoid or not humanoid:IsA("Humanoid") then
-		return
-	end
-	humanoid.Died:Once(function()
-		task.wait(Players.RespawnTime)
-		if player.Character == character then
-			spawnCharacter(player)
-		end
-	end)
-end
-
-local function onPlayer(player: Player)
-	player.CharacterAdded:Connect(function(character)
-		onCharacter(player, character)
-	end)
-	spawnCharacter(player)
-end
-
-Players.PlayerAdded:Connect(onPlayer)
-for _, player in Players:GetPlayers() do
-	task.spawn(onPlayer, player)
-end
+return CharacterSpawner

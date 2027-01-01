@@ -1,23 +1,12 @@
 --!strict
 -- The hour of the day during a session, and how the world is lit at each hour.
--- The server starts the clock (Server/DayCycle); server and clients work out the same hour from it, so nothing is sent while it runs.
+-- The server starts the clock (Server/Session); server and clients work out the same hour from it, so nothing is sent while it runs.
 local Lighting = game:GetService("Lighting")
 
 local Daylight = {}
 
--- a session is two days and the morning after. Minute of the session, and hours since the midnight before it began.
--- The chapters are in CLAUDE.md; here they always take their full time, because there is no chapter system yet
-local SCHEDULE = {
-	{ 0, 8 }, -- The Arrival
-	{ 2, 9 }, -- The Exploration
-	{ 9, 19.5 }, -- a short night, while the maze changes
-	{ 11, 24 + 7 }, -- The Key
-	{ 18, 24 + 17.5 }, -- The Nightfall
-	{ 20, 24 + 20 }, -- The Invasion, in the dark
-	{ 25, 48 + 5 }, -- The Escape, from first light
-	{ 30, 48 + 8 },
-}
-local STARTED = "DayStarted" -- attribute of workspace: server time at which the session began
+local LEG = "DayLeg" -- attribute of workspace: "from,to,seconds,start", in hours, hours, seconds and server time. One text, so that
+-- nobody ever sees half of a change
 
 export type Look = {
 	brightness: number, -- of the sun, or of the moon at night
@@ -82,30 +71,20 @@ local LOOKS: { { hour: number, look: Look } } = {
 	} },
 }
 
--- starts the day of a session now. Server only
-function Daylight.start()
-	workspace:SetAttribute(STARTED, workspace:GetServerTimeNow())
-end
-
--- hours since the midnight before the session began: 31 is seven in the morning of the second day. Starts again with each session
-function Daylight.hours(): number
-	local started = workspace:GetAttribute(STARTED)
-	if not started then
-		return SCHEDULE[1][2]
-	end
-	local minute = math.max(0, workspace:GetServerTimeNow() - started) / 60 % SCHEDULE[#SCHEDULE][1]
-	for i = 2, #SCHEDULE do
-		local from, to = SCHEDULE[i - 1], SCHEDULE[i]
-		if minute <= to[1] then
-			return math.map(minute, from[1], to[1], from[2], to[2])
-		end
-	end
-	return SCHEDULE[1][2]
+-- the hour goes from one to another in this many seconds, starting now, and then stands still. Above 24 is past midnight. Server only
+function Daylight.run(from: number, to: number, seconds: number)
+	workspace:SetAttribute(LEG, string.format("%.4f,%.4f,%.3f,%.3f", from, to, seconds, workspace:GetServerTimeNow()))
 end
 
 -- 0 to 24
 function Daylight.hour(): number
-	return Daylight.hours() % 24
+	local leg = workspace:GetAttribute(LEG)
+	if typeof(leg) ~= "string" then
+		return 8
+	end
+	local from, to, seconds, start = table.unpack(string.split(leg, ","))
+	local gone = (workspace:GetServerTimeNow() - (tonumber(start) :: number)) / (tonumber(seconds) :: number)
+	return math.lerp(tonumber(from) :: number, tonumber(to) :: number, math.clamp(gone, 0, 1)) % 24
 end
 
 -- whether torches and lanterns burn

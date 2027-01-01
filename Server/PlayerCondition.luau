@@ -1,26 +1,27 @@
 --!strict
 -- The one owner of a player's condition. Injured, Infected and Dead are separate states and never stand in for each other.
 -- Others read it from attributes on the Player:
---   Condition      - "Healthy", "Injured", "Infected" or "Dead"
+--   Condition      - "Healthy", "Injured", "Infected" or "Dead"; nothing before the Box first brings them
 --   InfectionStage - "Infection", "Symptoms" or "Critical"; only set while Infected
+--   Lost           - true when the infection took them: they never come back
+--   Escaped        - true once they are out of the maze (Server/Session)
 local Players = game:GetService("Players")
 local StarterPlayer = game:GetService("StarterPlayer")
 
 export type Condition = "Healthy" | "Injured" | "Infected" | "Dead"
 
--- first values, to be balanced
+-- first values, to be balanced. An infection goes on one stage with each dawn
 local STAGES = {
-	{ name = "Infection", duration = 60, speed = 1 },
-	{ name = "Symptoms", duration = 90, speed = 0.75 },
-	{ name = "Critical", duration = 60, speed = 0.5 },
+	{ name = "Infection", speed = 1 },
+	{ name = "Symptoms", speed = 0.75 },
+	{ name = "Critical", speed = 0.5 },
 }
 local INJURED_SPEED = 0.8
-local UNTREATED_SURVIVAL = 0.35 -- chance of pulling through with no cure at all
+local UNTREATED_SURVIVAL = 0.1 -- chance of pulling through with no cure at all
 
 local PlayerCondition = {}
 
 local random = Random.new()
-local infections: { [Player]: thread } = {}
 
 local function humanoidOf(player: Player): Humanoid?
 	local character = player.Character
@@ -38,16 +39,26 @@ local function set(player: Player, condition: Condition, speed: number)
 	end
 end
 
-local function stopInfection(player: Player)
-	local infection = infections[player]
-	infections[player] = nil
-	if infection and infection ~= coroutine.running() then
-		task.cancel(infection)
-	end
+local function infect(player: Player, stage: number)
+	player:SetAttribute("InfectionStage", STAGES[stage].name)
+	set(player, "Infected", STAGES[stage].speed)
 end
 
 function PlayerCondition.get(player: Player): Condition
 	return (player:GetAttribute("Condition") or "Healthy") :: Condition
+end
+
+-- in the Glade or the maze, and alive
+function PlayerCondition.living(player: Player): boolean
+	local condition = player:GetAttribute("Condition")
+	return condition ~= nil and condition ~= "Dead" and not player:GetAttribute("Escaped")
+end
+
+-- as somebody who has not arrived yet, for a new session
+function PlayerCondition.clear(player: Player)
+	for _, attribute in { "Condition", "InfectionStage", "Lost", "Escaped" } do
+		player:SetAttribute(attribute, nil)
+	end
 end
 
 -- hurt without being stung; an infected player stays infected
@@ -69,28 +80,38 @@ function PlayerCondition.sting(player: Player, damage: number)
 		return
 	end
 	humanoid.Health = math.max(1, humanoid.Health - damage)
-	if infections[player] then
+	if PlayerCondition.get(player) == "Infected" then
 		return -- already infected: a second sting does not restart it
 	end
-	infections[player] = task.spawn(function()
-		for _, stage in STAGES do
-			player:SetAttribute("InfectionStage", stage.name)
-			set(player, "Infected", stage.speed)
-			task.wait(stage.duration)
+	infect(player, 1)
+end
+
+-- every infection goes on one stage. After the last one the player pulls through or is lost
+function PlayerCondition.dawn()
+	for _, player in Players:GetPlayers() do
+		local stage = 0
+		for number, entry in STAGES do
+			if player:GetAttribute("InfectionStage") == entry.name then
+				stage = number
+			end
 		end
-		if random:NextNumber() < UNTREATED_SURVIVAL then
+		if stage == 0 then
+			continue
+		elseif stage < #STAGES then
+			infect(player, stage + 1)
+		elseif random:NextNumber() < UNTREATED_SURVIVAL then
 			PlayerCondition.recover(player)
 		else
+			player:SetAttribute("Lost", true)
 			PlayerCondition.kill(player)
 		end
-	end)
+	end
 end
 
 function PlayerCondition.recover(player: Player)
 	if PlayerCondition.get(player) == "Dead" then
 		return
 	end
-	stopInfection(player)
 	set(player, "Healthy", 1)
 end
 
@@ -106,11 +127,9 @@ local function onCharacter(player: Player, character: Model)
 	if not humanoid or not humanoid:IsA("Humanoid") or player.Character ~= character then
 		return
 	end
-	stopInfection(player)
 	set(player, "Healthy", 1)
 	humanoid.Died:Once(function()
 		if player.Character == character then
-			stopInfection(player)
 			set(player, "Dead", 1)
 		end
 	end)
@@ -134,6 +153,5 @@ Players.PlayerAdded:Connect(onPlayer)
 for _, player in Players:GetPlayers() do
 	task.spawn(onPlayer, player)
 end
-Players.PlayerRemoving:Connect(stopInfection)
 
 return PlayerCondition

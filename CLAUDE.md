@@ -90,7 +90,7 @@ The Invasion is never triggered by time. It only happens after the key is used.
 
 The Arrival is in the morning. Each of The Days goes from morning through sunset to night. The Nightfall is at sunset, The Invasion is in the dark and The Escape begins at first light.
 
-`Shared/Daylight.luau` and `Server/DayCycle.server.luau` still run the earlier design as a clock: a 30-minute session with two days and an Invasion at a fixed time. They have to change when the session system is built. `Server/Maze.luau` already works with any number of nights.
+`Server/Session.server.luau` runs the session and `Server/Box.luau` brings people and supplies. What opens the exit has to set the attribute `KeyUsed` of workspace to true: that day then ends with The Nightfall. Still missing: the lobby (a session starts with the first player), the Box as a lift that moves, and the key itself.
 
 ---
 
@@ -617,7 +617,7 @@ The Invasion counts as a night, so the infection also advances at the dawn of Th
 - Medics can hold an infection at its current stage for one night, once per player.
 - At the outcome, an untreated player has a 10% chance to recover. Otherwise they lose control (see "Losing Control").
 
-`Server/PlayerCondition.luau` still follows the earlier design, with stages timed in seconds and a 35% chance to recover. It has to change when the session system is built.
+`Server/PlayerCondition.luau` follows this table. Quarantine, holding an infection and the NPC are not built yet: a player whose infection reaches the outcome simply dies and never returns.
 
 #### In the Infirmary
 
@@ -1099,7 +1099,7 @@ This is what makes predefined animations work. With equal bodies, hands always m
 - Character animations are made for this body only. The game's own animations replace the default idle, walk, run, jump and fall.
 - Player height is 5.5 studs. It must not change after animations that touch objects or other players are made, because they would no longer line up.
 - Studio's Avatar Settings window fixes: R15, height 100% scaled to 5.5 studs, width 70%, head 95%, a single collider and the standard R15 animations. Scripts cannot read or change those settings, so check them in a playtest after any change.
-- `Server/CharacterSpawner.server.luau` fixes the rest on every spawn: body type 0, proportions 0, depth 85%, Roblox's basic torso, arms and legs, and one body scale. Avatar Settings counts the head in the height, so without that scale a tall head would mean a smaller body. The total height therefore varies slightly with the head shape. If the height in Avatar Settings changes, measure `BODY_SCALE` again.
+- `Server/CharacterSpawner.luau` fixes the rest on every spawn: body type 0, proportions 0, depth 85%, Roblox's basic torso, arms and legs, and one body scale. Avatar Settings counts the head in the height, so without that scale a tall head would mean a smaller body. The total height therefore varies slightly with the head shape. If the height in Avatar Settings changes, measure `BODY_SCALE` again.
 - That script also owns spawning and respawning. Automatic spawning is off, and other scripts must not load characters themselves.
 
 ---
