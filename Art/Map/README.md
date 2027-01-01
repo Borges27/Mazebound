@@ -11,6 +11,8 @@
 | `textures/` | the finished images |
 | `out/` | intermediates, local only (not in git) |
 
+The size of the maze and its plan are in `Server/Maze.luau`, which also moves the walls during the game.
+
 ## Rebuilding the textures
 
 From this folder, with `blender` = Blender 4.4:

@@ -2,13 +2,10 @@
 -- of the Glade in Terrain. Run in Studio, in edit mode. Running it again replaces both, so do not edit them by hand.
 -- North is -Z, east is +X, the ground is at Y = 0 and the Box is at the origin.
 local SEED = 7
-local CELL, WALL, HEIGHT = 56, 16, 90 -- corridors are CELL - WALL = 40 wide; the creature is 28 wide
-local CELLS = 19 -- cells per side of the whole map
-local GLADE_FIRST, GLADE_LAST = 5, 13 -- cells the Glade takes on each axis
-local MIDDLE = 9
-local ARENA = { x0 = 15, x1 = 17, z0 = 1, z1 = 3 } -- the Alpha's arena, north-east
-local EXIT_CELL = 3 -- the way out, on the south edge
-local LOOPS = 0.6 -- share of dead ends opened, so a chase has a way out
+-- the plan is the one that Server/Maze changes during the game. A clone, so that an edited plan is read again
+local Maze = require(game:GetService("ServerScriptService").Server.Maze:Clone())
+local CELL, WALL, HEIGHT, CELLS = Maze.CELL, Maze.WALL, Maze.HEIGHT, Maze.CELLS
+local GLADE_FIRST, GLADE_LAST, MIDDLE, EXIT_CELL = Maze.GLADE_FIRST, Maze.GLADE_LAST, Maze.MIDDLE, Maze.EXIT_CELL
 
 local rng = Random.new(SEED)
 local V = Vector3.new
@@ -185,129 +182,56 @@ for _, s in { -1, 1 } do
 	end
 end
 
--- MAZE. Every wall is its own part, named after its place in the grid, so any of them can move later.
--- walls.X[i][j] stands on the west side of cell (i, j); walls.Z[i][j] on its north side
-local function inGlade(x: number, z: number): boolean
-	return x >= GLADE_FIRST and x <= GLADE_LAST and z >= GLADE_FIRST and z <= GLADE_LAST
-end
-local function inArena(x: number, z: number): boolean
-	return x >= ARENA.x0 and x <= ARENA.x1 and z >= ARENA.z0 and z <= ARENA.z1
-end
-local function inMaze(x: number, z: number): boolean
-	return x >= 0 and x < CELLS and z >= 0 and z < CELLS and not inGlade(x, z)
-end
-
-local walls = { X = {}, Z = {} }
-for i = 0, CELLS do
-	walls.X[i], walls.Z[i] = {}, {}
-	for j = 0, CELLS do
-		walls.X[i][j] = j < CELLS and not (inGlade(i, j) and inGlade(i - 1, j)) and not (inArena(i, j) and inArena(i - 1, j))
-		walls.Z[i][j] = i < CELLS and not (inGlade(i, j) and inGlade(i, j - 1)) and not (inArena(i, j) and inArena(i, j - 1))
-	end
-end
-local DIRECTIONS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
-local function wallBetween(x: number, z: number, d: { number })
-	if d[1] ~= 0 then
-		return walls.X[math.max(x, x + d[1])], z
-	end
-	return walls.Z[x], math.max(z, z + d[2])
-end
-
-local visited = {}
-local stack = { { 0, 0 } }
-visited["0,0"] = true
-while #stack > 0 do
-	local cell = stack[#stack]
-	local options = {}
-	for _, d in DIRECTIONS do
-		local x, z = cell[1] + d[1], cell[2] + d[2]
-		if inMaze(x, z) and not visited[x .. "," .. z] then
-			table.insert(options, d)
-		end
-	end
-	if #options == 0 then
-		table.remove(stack)
-	else
-		local d = options[rng:NextInteger(1, #options)]
-		local row, index = wallBetween(cell[1], cell[2], d)
-		row[index] = false
-		local x, z = cell[1] + d[1], cell[2] + d[2]
-		visited[x .. "," .. z] = true
-		table.insert(stack, { x, z })
-	end
-end
-for x = 0, CELLS - 1 do
-	for z = 0, CELLS - 1 do
-		if inMaze(x, z) then
-			local closed = {}
-			local count = 0
-			for _, d in DIRECTIONS do
-				local row, index = wallBetween(x, z, d)
-				if row[index] then
-					count += 1
-					if inMaze(x + d[1], z + d[2]) then
-						table.insert(closed, d)
-					end
-				end
-			end
-			if count == 3 and #closed > 0 and rng:NextNumber() < LOOPS then
-				local row, index = wallBetween(x, z, closed[rng:NextInteger(1, #closed)])
-				row[index] = false
-			end
-		end
-	end
-end
--- openings of the four doors and the exit
-walls.Z[MIDDLE][GLADE_FIRST], walls.Z[MIDDLE][GLADE_LAST + 1] = false, false
-walls.X[GLADE_FIRST][MIDDLE], walls.X[GLADE_LAST + 1][MIDDLE] = false, false
-walls.Z[EXIT_CELL][CELLS] = false
-
-local function corner(i: number): number
-	return (i - CELLS / 2) * CELL
-end
-local function center(i: number): number
-	return corner(i) + CELL / 2
-end
+-- MAZE. Every wall is its own part, named after the passage it closes, and has the same size, so that Server/Maze can move it
+local inMaze, inArena = Maze.inMaze, Maze.inArena
+local corner, center = Maze.corner, Maze.center
+local plan = Maze.plan(Random.new(SEED))
 local maze = group("Maze", map)
 local span = CELL - WALL
--- ages the face of a wall that looks into cell (x, z). The Glade side is behind the wall blocks, the outside is never seen
-local function dress(wall: BasePart, x: number, z: number, out: Vector3, face: Enum.NormalId)
-	if inMaze(x, z) then
-		age(wall, face)
-		local foot = wall.Position + out * WALL / 2 - V(0, HEIGHT / 2, 0)
-		ivy(wall, CFrame.lookAlong(foot, out), span, HEIGHT, 0.5)
+-- the cells on both sides of a passage
+local function beside(axis: string, i: number, j: number): (number, number, number, number)
+	if axis == "X" then
+		return i - 1, j, i, j
 	end
+	return i, j - 1, i, j
 end
-local function wallAt(axis: { { boolean } }, i: number, j: number): boolean
-	return axis[i] ~= nil and axis[i][j] == true
+-- whether a wall stands here for good: around the maze and around the Glade
+local function fixed(axis: string, i: number, j: number): boolean
+	local x1, z1, x2, z2 = beside(axis, i, j)
+	return inMaze(x1, z1) ~= inMaze(x2, z2)
 end
+local gates = { [`Z_{MIDDLE}_{GLADE_FIRST}`] = true, [`Z_{MIDDLE}_{GLADE_LAST + 1}`] = true, [`X_{GLADE_FIRST}_{MIDDLE}`] = true, [`X_{GLADE_LAST + 1}_{MIDDLE}`] = true, [`Z_{EXIT_CELL}_{CELLS}`] = true }
 for i = 0, CELLS do
 	for j = 0, CELLS do
-		if walls.X[i][j] then
-			local wall = finish(part(maze, `WallX_{i}_{j}`, V(WALL, HEIGHT, span), CFrame.new(corner(i), HEIGHT / 2, center(j)), CONCRETE, shade(GREY, 0.12)), "MazeConcrete")
-			dress(wall, i - 1, j, V(-1, 0, 0), Enum.NormalId.Left)
-			dress(wall, i, j, V(1, 0, 0), Enum.NormalId.Right)
+		for _, axis in { "X", "Z" } do
+			local name = `{axis}_{i}_{j}`
+			local x1, z1, x2, z2 = beside(axis, i, j)
+			local front, back = inMaze(x1, z1), inMaze(x2, z2)
+			if not (front or back) or (inArena(x1, z1) and inArena(x2, z2)) or plan[name] or gates[name] then
+				continue
+			end
+			local at = Maze.place(axis, i, j)
+			local wall = finish(part(maze, "Wall" .. name, V(span, HEIGHT, WALL), at, CONCRETE, shade(GREY, 0.12)), "MazeConcrete")
+			-- only the faces that look into the maze: the Glade side is behind the wall blocks, the outside is never seen
+			for _, side in { { front, Enum.NormalId.Front, 0 }, { back, Enum.NormalId.Back, math.pi } } do
+				if side[1] then
+					age(wall, side[2])
+					ivy(wall, at * CFrame.Angles(0, side[3], 0) * CFrame.new(0, -HEIGHT / 2, -WALL / 2), span, HEIGHT, 0.5)
+				end
+			end
 		end
-		if walls.Z[i][j] then
-			local wall = finish(part(maze, `WallZ_{i}_{j}`, V(span, HEIGHT, WALL), CFrame.new(center(i), HEIGHT / 2, corner(j)), CONCRETE, shade(GREY, 0.12)), "MazeConcrete")
-			dress(wall, i, j - 1, V(0, 0, -1), Enum.NormalId.Front)
-			dress(wall, i, j, V(0, 0, 1), Enum.NormalId.Back)
-		end
+		local arena = Maze.ARENA
 		local insideGlade = i > GLADE_FIRST and i <= GLADE_LAST and j > GLADE_FIRST and j <= GLADE_LAST
-		local insideArena = i > ARENA.x0 and i <= ARENA.x1 and j > ARENA.z0 and j <= ARENA.z1
+		local insideArena = i > arena.x0 and i <= arena.x1 and j > arena.z0 and j <= arena.z1
 		if not insideGlade and not insideArena then
 			local post = finish(part(maze, `Post_{i}_{j}`, V(WALL, HEIGHT, WALL), CFrame.new(corner(i), HEIGHT / 2, corner(j)), CONCRETE, shade(GREY, 0.12)), "MazeConcrete")
-			if i < CELLS and not wallAt(walls.Z, i, j) then
-				decal(post, Enum.NormalId.Right, "post_a")
-			end
-			if i > 0 and not wallAt(walls.Z, i - 1, j) then
-				decal(post, Enum.NormalId.Left, "post_a")
-			end
-			if j < CELLS and not wallAt(walls.X, i, j) then
-				decal(post, Enum.NormalId.Back, "post_a")
-			end
-			if j > 0 and not wallAt(walls.X, i, j - 1) then
-				decal(post, Enum.NormalId.Front, "post_a")
+			-- every side that can come to stand free
+			for _, side in { { Enum.NormalId.Right, "Z", i, j }, { Enum.NormalId.Left, "Z", i - 1, j }, { Enum.NormalId.Back, "X", i, j }, { Enum.NormalId.Front, "X", i, j - 1 } } do
+				local _, axis, a, b = table.unpack(side)
+				local x1, z1, x2, z2 = beside(axis, a, b)
+				if (inMaze(x1, z1) or inMaze(x2, z2)) and (not fixed(axis, a, b) or gates[`{axis}_{a}_{b}`]) then
+					decal(post, side[1], "post_a")
+				end
 			end
 		end
 	end

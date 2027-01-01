@@ -25,7 +25,7 @@ The main objective is to survive the Glade, discover how to escape the maze and 
 - **The Glade** is a square, open area in the center of the map where the players live. All settlement buildings are inside it.
 - **The Maze** surrounds the Glade on all four sides. Each side of the Glade has one gate. One of them opens at the start; the other three only open for the Invasion.
 - **The exit** is a door in the outer part of the maze. It is the only way out, and it needs the Maze Key.
-- **The maze changes over time.** Its layout is not fixed: walls move between chapters, so routes that Runners know can close and new ones can open.
+- **The maze changes over time.** Its layout is not fixed: walls move between chapters, so routes that Runners know can close and new ones can open. Each session starts with another maze, and each change moves about a third of the walls that can move (initial value). The gates, the exit and the Alpha's arena stay where they are.
 
 ### Core Design Principles
 
@@ -835,7 +835,7 @@ The following points still need to be discussed and finalized.
 - [ ] Tested scaling values for smaller lobbies.
 - [ ] Exact probability values for Runner reputation.
 - [ ] Robux price and implementation of Runner priority.
-- [ ] How much of the maze changes between chapters.
+- [ ] Tested share of the maze that changes between chapters.
 - [ ] Exact Griever attack probabilities.
 - [ ] Tested number of antidotes and chance to recover without one.
 - [ ] Whether slowing an infection consumes specific resources.

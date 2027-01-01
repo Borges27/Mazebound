@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Carrying = require(script.Parent.Carrying)
+local Maze = require(script.Parent.Maze)
 local PlayerCondition = require(script.Parent.PlayerCondition)
 local Roster = require(script.Parent.Roster)
 
@@ -19,9 +20,9 @@ local BREAK_EVERY = 75
 local MAX_BROKEN = 3
 local HERB_BUSHES, HERB_SPACING = 14, 28
 local MEAL_HEALS = 35
-local SECTION = 120 -- studs; the maze is drawn in squares of this size
-local SECTIONS = 4 -- on each side of the middle one
-local GLADE = 2 -- squares that are the Glade, not the maze
+local SECTION = Maze.CELL * 3 -- studs; the maze is drawn in squares of this size
+local SECTIONS = (Maze.CELLS / 3 - 1) / 2 -- on each side of the middle one
+local GLADE = 1 -- squares that are the Glade, not the maze
 
 local glade = workspace:WaitForChild("Map"):WaitForChild("Glade")
 
