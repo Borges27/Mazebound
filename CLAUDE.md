@@ -75,7 +75,7 @@ Everything carries over from one day to the next: resources, buildings, injuries
 
 - Every morning the Box brings supplies and the new Greenies: players who have just joined, and players who died (section 8.3).
 - One morning the Box does not come, and it never comes back. The day is drawn when the session starts, between the 5th and the 7th morning (initial values). Players are never told which day it is, not even that it will happen.
-- From then on there are no more supplies, nobody else arrives and the dead do not return. What the community produced and stored has to be enough.
+- From then on there are no more supplies, nobody else arrives and the dead do not return. The nights get colder and frost destroys the Gardens (section 20), so the community lives on what it stored.
 
 This is what keeps a session from going on forever. It adds pressure, but it never starts the Invasion and it never ends the session by itself.
 
@@ -288,10 +288,8 @@ Responsibilities:
 
 Possible resources:
 - Wood.
-- Stone.
 - Metal.
 - Fabric.
-- Other construction materials.
 
 Some important construction projects may require authorization from the Leader.
 
@@ -395,6 +393,7 @@ Responsibilities:
 - Decide how to handle infected players, and who receives the antidote when there is not enough.
 - Decide how the Runners split their effort between the main objective, antidotes and rescues.
 - Choose the day on which the Maze Key is used.
+- Decide who eats first when there are not enough meals.
 - Authorize rescue missions.
 - Manage emergencies.
 - Set community priorities.
@@ -877,7 +876,7 @@ The following points still need to be discussed and finalized.
 - [ ] Whether slowing an infection consumes specific resources.
 - [ ] Health and damage of a player who lost control.
 - [ ] Tested length of a day and a night, and on which mornings the Box can stop coming.
-- [ ] How much food the community needs each day, and what happens when it runs out.
+- [ ] Tested values for food, firewood and hunger.
 - [ ] Number and kinds of clues, and how they are studied in the Map Room.
 - [ ] Whether a persistent world, kept between sessions, is worth adding later. The game is built around separate sessions for now.
 - [ ] Alpha Griever health, attacks, traps and the mechanisms of the arena.
@@ -973,11 +972,8 @@ Builders should be responsible for constructing and upgrading accommodation.
 
 Construction may use resources such as:
 
-- Wood.
-- Stone.
-- Metal.
-- Fabric.
-- Other materials gathered or produced by the professions.
+- Wood, from the Timber Yard.
+- Metal and fabric, which only come from the Box and the maze.
 
 The exact resource costs, building limits and construction interface remain to be designed.
 
@@ -986,6 +982,8 @@ The exact resource costs, building limits and construction interface remain to b
 ## 16. Temperature and Cold System
 
 A temperature system is proposed to give shelters, campfires, clothing, food and maintenance a practical purpose.
+
+Firewood, and how much the nights need, is in section 20.
 
 The system should create survival pressure without becoming frustrating or dominating the entire session.
 
@@ -1056,7 +1054,6 @@ The following construction and temperature decisions remain open:
 - [ ] Exact temperature thresholds and effects.
 - [ ] The temperature at each hour, and how much colder the nights get.
 - [ ] Whether clothing is a separate equipment system.
-- [ ] How campfires consume or require firewood.
 - [ ] Whether hot food provides warmth, recovery, or both.
 - [ ] How cold affects players during The Invasion and The Escape.
 
@@ -1145,3 +1142,65 @@ A shift never erases the map. Players keep what they know, and have to go back t
 During a shift the server selects the sectors, chooses configurations and connections, checks that every cell can still be reached, moves the walls and updates its plan. A sector stays as it is for the night if the creature is in it, or if one of its walls is still waiting for somebody to move.
 
 `Art/Map/studio/blockout.luau` builds the map from the same plan. After changing the size, the sectors or the configurations, run it again.
+
+---
+
+## 20. Food and Resources
+
+All numbers are initial values. They start from the recipe the game already has: one stew takes 2 ingredients and 1 firewood, and gives 4 meals.
+
+### 20.1 What a Day Costs
+
+Every living player needs **one meal per day**. Needs follow the number of living players, not the bands of "Smaller Lobbies".
+
+| Per day | Rule | 6 players | 10 players | 20 players |
+|---|---|---:|---:|---:|
+| Meals | 1 per player | 6 | 10 | 20 |
+| Stews | 1 per 4 meals | 2 | 3 | 5 |
+| Ingredients | 2 per stew | 4 | 6 | 10 |
+| Firewood to cook | 1 per stew | 2 | 3 | 5 |
+| Firewood for the night | 1 per 5 players | 2 | 2 | 4 |
+
+- A player can take only one meal per day, so nobody can eat the others' share. It also restores some health.
+- Runners can take theirs as a ration and eat it in the maze.
+- If there is not enough firewood for the night, the fires go out and the cold takes effect (section 16).
+
+### 20.2 Where Resources Come From
+
+| Resource | Source | Used for |
+|---|---|---|
+| Ingredients | Gardens, bushes and the Box | Meals |
+| Firewood | Fallen trees | Cooking and warmth |
+| Wood | Timber Yard | Construction and repairs |
+| Herbs | Edge of the wood | Medicine |
+| Metal and fabric | The Box and the maze only | Traps against the Alpha, better housing |
+
+While it comes, the Box brings about half of the ingredients of the day. Farmers and Cooks have to produce the rest, and anything above that can be stored.
+
+### 20.3 Hunger
+
+Hunger is counted at dawn. It is separate from the Injured, Infected and Dead states.
+
+| Dawns in a row without a meal | State | Effect |
+|---:|---|---|
+| 1 | Hungry | Tires faster and no longer recovers health |
+| 2 | Weak | Also moves and works more slowly |
+| 3 | - | Dies of hunger |
+
+- Each meal improves the state by one level, still with the limit of one meal per day.
+- Players who arrive or return with the Box start fed.
+- Each player sees their own state, and is warned before sunset if they have not eaten.
+
+When there are fewer meals than players, the Leader chooses who eats first: everyone equally, the Runners, or the injured and infected. Without a decision, everyone is equal.
+
+### 20.4 After the Box Stops
+
+- The firewood needed for the night doubles.
+- Frost kills half of the Gardens on the first night and the rest on the second. Bushes stop giving berries on the second night as well.
+- From then on the community only has what it stored.
+
+A community that never finds the exit falls at around the 10th to 12th day, a little later if it stored a lot. This gives every session an end without ever forcing the Invasion.
+
+### 20.5 What the Game Does Today
+
+`Server/GladeWork.server.luau` already has the whole chain, from the Gardens to the table. There is no hunger yet: meals only heal, and only players who are hurt can eat.
