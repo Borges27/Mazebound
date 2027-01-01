@@ -177,7 +177,7 @@ Resulting distributions:
 | Antidotes hidden in the maze | 1 | 1 | 2 |
 
 - The band is recalculated every morning and at The Nightfall from the living, active players. The number of antidotes is set once, when the session starts.
-- The Alpha's health scales with the number of players fighting it when the fight starts, with a minimum of 2.
+- The Alpha has no health to scale. What changes is how long a snare holds it, by the number of players in the arena (section 7).
 - All four gates are still open during the Invasion. Only the number of Grievers changes.
 
 **Late arrivals.** Players who join during a session are spectators until the next morning, when the Box brings them as Greenies. They take the first unoccupied slot in the slot order. Once the Box has stopped coming, or the key has been used, they are spectators until the next session. Leaving and joining again does not change anything: a dead player follows the rules of section 8.3.
@@ -263,7 +263,7 @@ Responsibilities:
 
 Potential gameplay mechanics:
 - Individual and shared maps (section 19).
-- Stamina management.
+- Sprinting, limited by stamina: 24 studs per second instead of the normal 16 (initial value). Only Runners, and whoever covers them, can sprint. Without it there is no time to reach the arena, fight and return in one day.
 - Maze exploration progression.
 - Griever encounters.
 - Special expedition objectives.
@@ -283,7 +283,7 @@ Responsibilities:
 - Construct beds and accommodation.
 - Build tools and equipment.
 - Repair walls and gates.
-- Build the traps used against the Alpha Griever.
+- Build the snares used against the Alpha Griever.
 - Prepare defensive structures before the Griever invasion.
 
 Possible resources:
@@ -527,26 +527,45 @@ The Alpha Griever is a special and significantly more dangerous Griever.
 It carries a strange device. Nobody knows at first that the creature exists, that it carries anything, or that the device is the **Maze Key**.
 
 Characteristics:
-- Larger than regular Grievers.
-- More resistant to damage.
-- More dangerous attacks.
-- It moves between sectors, and can be in another one after each night.
-- It never appears because of the time or the day. It is somewhere in the maze, and players have to find it.
+- Larger than regular Grievers, but at most 25% larger: a regular one is 28 studs wide and the corridors are 40.
+- Weapons only distract it. They never defeat it.
+- It uses the same attacks as the other Grievers, and they are more dangerous.
+- It sleeps in one of the three sectors around the arena: north, north-east or east. From farther away it could not be lured to the arena within a day.
+- At night it roams the whole maze and returns to the same sector, so its tracks can appear in all eight.
+- It only moves to another of the three sectors after a failed confrontation.
+- It never appears because of the time or the day. Players have to find it.
+
+#### The Arena
+
+The arena is the one open area of the maze, in the north-east, and it never moves. It has a heavy wall that slides up and down like the others, worked by two cranks that stand apart from each other. The wall only drops when both cranks are turned at the same time.
+
+#### The Snares
+
+- A snare is a steel cable anchored to the ground. It costs 2 metal and 1 fabric, and only Builders, or whoever covers them, can make one.
+- The fight needs two, so the community should prepare three: one is a spare.
+- Each person carries one snare and cannot sprint with it. Snares are best taken to the arena the day before the fight. They stay there, even when the maze changes.
+- Each snare works once.
 
 #### The Confrontation
 
-Hitting it until it dies must not work. It takes preparation and cooperation:
+1. **Find.** The clues tell which sector it is in (section 10).
+2. **Prepare.** Builders make the snares and Runners set them in the arena.
+3. **Lure.** One Runner lets the Alpha see them and runs to the arena.
+4. **Hold.** The Alpha steps on a snare and is held for a few seconds.
+5. **Crush.** Two players turn the cranks together and the wall falls on it.
+6. **Again.** After the first blow it is faster and climbs the walls. The second blow defeats it.
 
-1. Runners find out which sector it is in, by following the clues.
-2. Builders prepare the traps, and Runners take them to the arena, the one open area of the maze where there is room to face it. The arena never moves.
-3. Runners lure the Alpha to the arena and distract it.
-4. The traps and the mechanisms of the arena make it vulnerable, and only then can it be defeated.
+| Players in the arena | A snare holds it for |
+|---|---:|
+| 2-3 | 15 s |
+| 4-5 | 10 s |
+| 6 or more | 8 s |
 
-It does not require every Runner. A small group can face it while others look for antidotes or keep the way back open.
+- Two players are enough: while the Alpha is held, the one who lured it turns the second crank.
+- It does not require every Runner. Others can look for antidotes or keep the way back open.
+- The fight fails when nobody is left in the arena able to fight, or when everyone leaves. The Alpha then moves to another of its three sectors. Used snares are lost, but unused ones stay, and a blow already landed still counts in the next attempt.
 
-If the attempt fails, the Alpha stays in the maze and may move. The clues and what players learned about it remain.
-
-The exact traps, mechanisms and difficulty remain to be designed.
+All numbers are initial values. In a simulation of the layouts, walking from the south gate to the arena took about 2:15 to 2:30 each way, out of a 6-minute day.
 
 ---
 
@@ -746,16 +765,25 @@ It happens during The Days. Each step depends on what players do, never on the d
 
 **1. Exploration.** Runners discover and map the maze. Nobody knows yet that there is anything to look for besides a way out.
 
-**2. Clues.** Runners find signs that something different lives in the maze: unusual footprints, marks on the walls, bodies, strange objects.
-- While the Alpha has not been located, there is at least one new clue within reach every day. Players may miss it, but no day is empty because of bad luck.
+**2. Clues.** Runners find signs that something different lives in the maze. Each kind tells something else:
+
+| Clue | What it reveals |
+|---|---|
+| Footprints | Which way it went |
+| Marks high on the walls | It is larger than the others, and it climbs |
+| Body of an earlier Glader, with a drawing | Where the arena is and how its wall works |
+| Torn piece of metal | It carries a machine on its body |
+
+- While the Alpha has not been located, there are three new clues every day, and one of them is always in a sector near the south gate (south, south-east or south-west). Players may miss them, but no day is empty because of bad luck.
+- Whatever its kind, every clue also points towards the sector where the Alpha sleeps.
 - Clues are taken or sketched, and shown in the Map Room. They are never lost, even when the maze changes.
 
-**3. Investigation.** Crossing three clues (initial value) tells in which sector the Alpha is, not its exact position. If it moves during the night, one new clue is enough to find its sector again.
+**3. Investigation.** Each clue draws a line of direction on the map in the Map Room. Three lines (initial value) cross in the sector of the Alpha, and it is the players who read it: the game does not announce it. They learn the sector, not the exact position. If the Alpha moves after a failed confrontation, one new clue is enough to find it again.
 
 **4. The Alpha Griever.** The community prepares and confronts it (section 7).
 
 **5. The Key.** The Alpha leaves a strange device behind.
-- Players are not told what it is. Its use is discovered in the Map Room, when the device is in the Glade and the exit has been found.
+- Players are not told what it is. It has an unusual shape, and the lock of the exit has a socket of the same shape. Runners who find the exit sketch it, and the use of the device is discovered when the device and the sketch are both in the Map Room.
 - If the carrier dies, the device stays with the body. If it is still in the maze when the maze changes, a new clue leads to it.
 
 **6. The decision.** When the use of the key is known, the Leader chooses to use it that day or the next one, so the community can prepare. If the Leader does not decide, Runners can use it without an order from the following morning on.
@@ -877,9 +905,10 @@ The following points still need to be discussed and finalized.
 - [ ] Health and damage of a player who lost control.
 - [ ] Tested length of a day and a night, and on which mornings the Box can stop coming.
 - [ ] Tested values for food, firewood and hunger.
-- [ ] Number and kinds of clues, and how they are studied in the Map Room.
+- [ ] Tested number of clues per day, and how many are needed to locate the Alpha.
 - [ ] Whether a persistent world, kept between sessions, is worth adding later. The game is built around separate sessions for now.
-- [ ] Alpha Griever health, attacks, traps and the mechanisms of the arena.
+- [ ] Tested values for the Alpha fight: how long snares hold, how long the cranks take and how dangerous its attacks are.
+- [ ] Sprint speed and how long stamina lasts.
 - [ ] Revival Kit mechanics and success probability.
 - [ ] Whether the body can be recovered in every death scenario.
 - [ ] Final escape mechanics and possible failure conditions.
@@ -1173,9 +1202,11 @@ Every living player needs **one meal per day**. Needs follow the number of livin
 | Firewood | Fallen trees | Cooking and warmth |
 | Wood | Timber Yard | Construction and repairs |
 | Herbs | Edge of the wood | Medicine |
-| Metal and fabric | The Box and the maze only | Traps against the Alpha, better housing |
+| Metal and fabric | The Box and the maze only | Snares against the Alpha, better housing |
 
 While it comes, the Box brings about half of the ingredients of the day. Farmers and Cooks have to produce the rest, and anything above that can be stored.
+
+Every morning the Box also brings 2 metal and 1 fabric, enough for one snare a day, so three are possible on the third morning. Using them for housing delays the fight. There is always metal and fabric left in the maze for the snares still missing, so the story is never blocked when the Box stops.
 
 ### 20.3 Hunger
 
