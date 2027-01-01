@@ -3,7 +3,11 @@
 -- plan. Each wall that can move is one part in workspace.Map.Maze, named after the passage it closes: WallX_i_j stands on the
 -- west side of cell (i, j), WallZ_i_j on its north side. Every plan has as many walls as the one before, so a change only
 -- moves them. Every cell can always be reached.
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Sliding = require(ReplicatedStorage.Shared.Sliding)
 
 local Maze = {}
 
@@ -16,7 +20,9 @@ Maze.EXIT_CELL = 4 -- the way out, on the south edge
 
 local LOOPS = 0.12 -- passages opened beyond the ones needed to reach every cell, per cell: a chase has more than one way out
 local KEEP = 0.6 -- share of the passages that a change tries to leave open
-local CLEAR = 90 -- studs; nothing changes this close to a player or the creature
+local CLEAR = 90 -- studs; nothing changes this close to the creature, which may be hanging on a wall, or jumps next to a player
+local ROOM = 24 -- studs around a wall that must be empty before it comes up
+local SWEEP = 28 -- seconds the change takes to go round the Glade
 
 type Passage = { name: string, axis: string, i: number, j: number, a: number, b: number }
 export type Plan = { [string]: boolean } -- the passages that are open
@@ -155,26 +161,30 @@ function Maze.plan(rng: Random, before: Plan?, keep: number?, held: ((passage: P
 	return plan
 end
 
--- moves the walls into a new plan. keep: share of the passages left as they are; 0 makes another maze.
--- Safe at any time: nothing moves next to a player or the creature. Returns how many walls moved
-function Maze.change(keep: number?): number
+local function creatureAt(): Vector3?
+	local creature = workspace:FindFirstChild("Creature")
+	return if creature and creature:IsA("PVInstance") then creature:GetPivot().Position else nil
+end
+local function playersAt(): { Vector3 }
+	local found = {}
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(found, player.Character:GetPivot().Position)
+		end
+	end
+	return found
+end
+
+type Move = { wall: BasePart, from: CFrame, to: CFrame }
+
+-- decides on a new plan and names the walls after the places they go to
+local function rearrange(keep: number, near: { Vector3 }): { Move }
 	local folder = workspace.Map.Maze
 	local before: Plan = {}
 	for _, passage in passages do
 		before[passage.name] = folder:FindFirstChild("Wall" .. passage.name) == nil
 	end
-
-	local near: { Vector3 } = {}
-	for _, player in Players:GetPlayers() do
-		if player.Character then
-			table.insert(near, player.Character:GetPivot().Position)
-		end
-	end
-	local creature = workspace:FindFirstChild("Creature")
-	if creature and creature:IsA("PVInstance") then
-		table.insert(near, creature:GetPivot().Position)
-	end
-	local plan = Maze.plan(Random.new(), before, keep or KEEP, function(passage)
+	local plan = Maze.plan(Random.new(), before, keep, function(passage)
 		local at = Maze.place(passage.axis, passage.i, passage.j).Position
 		for _, position in near do
 			if ((position - at) * Vector3.new(1, 0, 1)).Magnitude < CLEAR then
@@ -184,20 +194,111 @@ function Maze.change(keep: number?): number
 		return false
 	end)
 
-	local spare, gaps = {}, {}
+	local opened: { Passage }, closed: { Passage } = {}, {}
 	for _, passage in passages do
 		if plan[passage.name] and not before[passage.name] then
-			table.insert(spare, folder:FindFirstChild("Wall" .. passage.name) :: BasePart)
+			table.insert(opened, passage)
 		elseif before[passage.name] and not plan[passage.name] then
-			table.insert(gaps, passage)
+			table.insert(closed, passage)
 		end
 	end
-	for index, passage in gaps do
-		local wall = spare[index]
-		wall.Name = "Wall" .. passage.name
-		wall:PivotTo(Maze.place(passage.axis, passage.i, passage.j))
+	-- in order round the Glade, so that a wall comes up near where it went down
+	local function bearing(passage: Passage): number
+		local at = Maze.place(passage.axis, passage.i, passage.j).Position
+		return math.atan2(at.Z, at.X)
 	end
-	return #gaps
+	local function order(p: Passage, q: Passage): boolean
+		return bearing(p) < bearing(q)
+	end
+	table.sort(opened, order)
+	table.sort(closed, order)
+
+	local moves: { Move } = {}
+	for index, passage in closed do
+		local old = opened[index]
+		local wall = folder:FindFirstChild("Wall" .. old.name) :: BasePart
+		table.insert(moves, { wall = wall, from = Maze.place(old.axis, old.i, old.j), to = Maze.place(passage.axis, passage.i, passage.j) })
+	end
+	for index, move in moves do
+		move.wall.Name = "Wall" .. closed[index].name
+	end
+	return moves
+end
+
+local function occupied(place: CFrame): boolean
+	local all = playersAt()
+	table.insert(all, creatureAt())
+	for _, position in all do
+		local from = place:PointToObjectSpace(position)
+		if math.abs(from.X) < (Maze.CELL - Maze.WALL) / 2 + ROOM and math.abs(from.Z) < Maze.WALL / 2 + ROOM then
+			return true
+		end
+	end
+	return false
+end
+
+-- here on the server a wall is either up or gone: gone once it is down, and up from the moment it starts to rise
+local function slide(move: Move)
+	local wall = move.wall
+	local function start(home: CFrame, rising: boolean)
+		wall:SetAttribute("Home", home)
+		wall:SetAttribute("Rising", rising)
+		wall:SetAttribute("Start", workspace:GetServerTimeNow())
+		CollectionService:AddTag(wall, Sliding.TAG)
+	end
+	local function buried(home: CFrame): CFrame
+		return home - Vector3.yAxis * Sliding.DEPTH
+	end
+
+	start(move.from, false)
+	task.wait(Sliding.TIME)
+	CollectionService:RemoveTag(wall, Sliding.TAG)
+	wall:PivotTo(buried(move.to))
+	task.wait(1 + math.random() * 2)
+	while occupied(move.to) do
+		task.wait(0.5)
+	end
+	start(move.to, true)
+	wall:PivotTo(move.to)
+	task.wait(Sliding.TIME)
+	CollectionService:RemoveTag(wall, Sliding.TAG)
+end
+
+local sliding = 0
+
+-- puts the walls in another plan at once, for when nobody is looking. keep: share of the passages left as they are; 0 makes
+-- another maze. Returns how many walls moved
+function Maze.change(keep: number?): number
+	if sliding > 0 then
+		return 0
+	end
+	local near = playersAt()
+	table.insert(near, creatureAt())
+	local moves = rearrange(keep or KEEP, near)
+	for _, move in moves do
+		move.wall:PivotTo(move.to)
+	end
+	return #moves
+end
+
+-- the same with the players there to see and hear it: the walls sink into the ground and others come up, all round the Glade.
+-- It goes on by itself; a wall waits for whoever stands where it has to come up. Returns how many walls move
+function Maze.slide(): number
+	if sliding > 0 then
+		return 0
+	end
+	local moves = rearrange(KEEP, { creatureAt() } :: { Vector3 })
+	sliding = #moves
+	local first = math.random() -- another side of the Glade each time
+	for _, move in moves do
+		local at = move.from.Position
+		local turn = (math.atan2(at.Z, at.X) / (2 * math.pi) + first) % 1
+		task.delay(turn * SWEEP + math.random() * 3, function()
+			slide(move)
+			sliding -= 1
+		end)
+	end
+	return #moves
 end
 
 return Maze
