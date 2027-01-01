@@ -292,10 +292,14 @@ local function kitchen()
 	for _, bush in parts("Bushes", "Bush_Leaves") do
 		pickable(bush, { profession = "Cook", action = "Pick berries", work = "Pick", object = "Bush", hold = 3, gives = "Berries" })
 	end
-	local fire = parts("Kitchen", "Firewood")[1]
-	if fire then
-		local pot = spot(fire, fire.Position + Vector3.new(0, 1.9, 0.2)) -- Client/Stores hangs it there
-		pot:SetAttribute("Side", Vector3.zAxis) -- the open side of the hearth
+	local fire, chimney = parts("Kitchen", "Firewood")[1], parts("Kitchen", "Chimney")[1]
+	if fire and chimney then
+		-- facing the open side of the hearth; Client/Stores hangs the pot there
+		local open = chimney.CFrame.LookVector
+		local pot = spot(fire, fire.Position + open * 0.2 + Vector3.new(0, 1.9, 0))
+		pot.WorldCFrame = CFrame.lookAlong(pot.WorldPosition, open)
+		pot:AddTag("Hearth")
+		pot:SetAttribute("Side", open)
 		offer(pot, {
 			profession = "Cook", action = "Cook stew", work = "Stir", object = "Hearth", hold = 5, gives = "Stew",
 			uses = { Ingredients = 2, Firewood = 1 },
@@ -382,7 +386,7 @@ local function hauling()
 	if logs[1] then
 		-- at the end of the pile, where a log is pulled out
 		local log = logs[1]
-		offer(spot(log, log.Position + Vector3.new(-log.ExtentsSize.X / 2, 1.5, 0)), {
+		offer(spot(log, log.CFrame * Vector3.new(-log.Size.X / 2, 1.5, 0)), {
 			profession = "Maintainer", action = "Lift a log", work = "Lift", object = "Timber Yard", hold = 3, gives = "Log",
 		})
 	end
@@ -525,8 +529,9 @@ local function infirmary()
 		})
 	end
 	for _, bench in parts("Infirmary", "Bench") do
-		local place = onTop(bench)
-		place:SetAttribute("Side", Vector3.zAxis) -- the wall is behind it
+		-- at the front edge, where the arms reach; Client/Stores puts the mortar there
+		local place = spot(bench, bench.CFrame * Vector3.new(0, bench.Size.Y / 2, 0.75))
+		place:SetAttribute("Side", -bench.CFrame.LookVector) -- the wall is behind it
 		offer(place, {
 			profession = "Medic", action = "Prepare medicine", work = "Grind", object = "Bench", hold = 5, uses = { Herbs = 2 },
 			makes = { Medicine = 1 }, counts = "Medicine",
