@@ -135,16 +135,11 @@ local function perform(character: Model, humanoid: Humanoid, track: AnimationTra
 		return model
 	end
 
-	local tip: BasePart = right
+	-- where the blow lands, from the hand
+	local tip: Vector3? = nil
 	if work.tool then
-		local tool = show(work.tool)
-		fasten(tool, right, CFrame.identity)
-		-- the far end is where the blow lands
-		for _, piece in tool:GetChildren() do
-			if piece:IsA("BasePart") and right.CFrame:PointToObjectSpace(piece.Position).Z < right.CFrame:PointToObjectSpace(tip.Position).Z then
-				tip = piece
-			end
-		end
+		fasten(show(work.tool), right, CFrame.identity)
+		tip = Props.ITEMS[work.tool].tip
 	end
 	if work.left then
 		fasten(show(work.left), left, CFrame.new(0, 0.2, -0.35))
@@ -195,9 +190,9 @@ local function perform(character: Model, humanoid: Humanoid, track: AnimationTra
 			if not camera or (camera.CFrame.Position - root.Position).Magnitude > HEAR then
 				return
 			end
-			local at = if tip == right then root.CFrame * CFrame.new(0, right.Position.Y - root.Position.Y, work.focus.Z) else tip.CFrame
-			play(mark, at.Position)
-			throw(mark, at.Position, -root.CFrame.LookVector * 0.6)
+			local at = if tip then right.CFrame * tip else root.CFrame * Vector3.new(0, right.Position.Y - root.Position.Y, work.focus.Z)
+			play(mark, at)
+			throw(mark, at, -root.CFrame.LookVector * 0.6)
 			if own then
 				player:SetAttribute("Strike", ((player:GetAttribute("Strike") or 0) :: number) + 1)
 				if mark.shake then

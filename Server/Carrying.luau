@@ -118,10 +118,11 @@ function Carrying.putDown(player: Player): Model?
 	local root = character:GetPivot()
 	local ahead = root * CFrame.new(0, 0, -2)
 	local ground = workspace:Raycast(ahead.Position, Vector3.new(0, -30, 0), params)
-	local _, size = model:GetBoundingBox()
+	local box, size = model:GetBoundingBox()
+	local base = size.Y / 2 - core.CFrame:ToObjectSpace(box).Y -- how far the origin is above what it stands on
 	core.Anchored = true
 	model.Parent = workspace
-	model:PivotTo(CFrame.new(if ground then ground.Position + Vector3.new(0, size.Y / 2, 0) else ahead.Position) * root.Rotation)
+	model:PivotTo(CFrame.new(if ground then ground.Position + Vector3.new(0, base, 0) else ahead.Position) * root.Rotation)
 	Debris:AddItem(model, ON_GROUND_FOR)
 	return model
 end
