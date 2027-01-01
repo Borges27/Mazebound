@@ -11,7 +11,7 @@
 | `textures/` | the finished images |
 | `out/` | intermediates, local only (not in git) |
 
-The size of the maze and its plan are in `Server/Maze.luau`, which also moves the walls during the game. `Shared/Sliding.luau` says how a wall slides, and `Client/Sliding.local.luau` draws it, with its sound, dust and tremor.
+The size of the maze, its sectors and its plan are in `Server/Maze.luau`, which also moves the walls during the game. Build the map again after changing them. `Shared/Sliding.luau` says how a wall or a gate slides, and `Client/Sliding.local.luau` draws it, with its sound, dust and tremor.
 
 ## Rebuilding the textures
 

@@ -5,9 +5,9 @@ local SEED = 7
 -- the plan is the one that Server/Maze changes during the game. A clone, so that an edited plan is read again
 local Maze = require(game:GetService("ServerScriptService").Server.Maze:Clone())
 local CELL, WALL, HEIGHT, CELLS = Maze.CELL, Maze.WALL, Maze.HEIGHT, Maze.CELLS
-local GLADE_FIRST, GLADE_LAST, MIDDLE, EXIT_CELL = Maze.GLADE_FIRST, Maze.GLADE_LAST, Maze.MIDDLE, Maze.EXIT_CELL
+local GLADE_FIRST, GLADE_LAST, EXIT_CELL = Maze.GLADE_FIRST, Maze.GLADE_LAST, Maze.EXIT_CELL
 
-local rng = Random.new(SEED)
+local rng = Random.new(SEED) -- starts again after the maze: a change to the maze leaves the Glade as it is
 local V = Vector3.new
 local half = CELL * (GLADE_LAST - GLADE_FIRST + 1) / 2 - WALL / 2 -- inner half size of the Glade
 
@@ -183,9 +183,8 @@ for _, s in { -1, 1 } do
 end
 
 -- MAZE. Every wall is its own part, named after the passage it closes, and has the same size, so that Server/Maze can move it
-local inMaze, inArena = Maze.inMaze, Maze.inArena
+local inMaze = Maze.inMaze
 local corner, center = Maze.corner, Maze.center
-local plan = Maze.plan(Random.new(SEED))
 local maze = group("Maze", map)
 local span = CELL - WALL
 -- the cells on both sides of a passage
@@ -195,19 +194,13 @@ local function beside(axis: string, i: number, j: number): (number, number, numb
 	end
 	return i, j - 1, i, j
 end
--- whether a wall stands here for good: around the maze and around the Glade
-local function fixed(axis: string, i: number, j: number): boolean
-	local x1, z1, x2, z2 = beside(axis, i, j)
-	return inMaze(x1, z1) ~= inMaze(x2, z2)
-end
-local gates = { [`Z_{MIDDLE}_{GLADE_FIRST}`] = true, [`Z_{MIDDLE}_{GLADE_LAST + 1}`] = true, [`X_{GLADE_FIRST}_{MIDDLE}`] = true, [`X_{GLADE_LAST + 1}_{MIDDLE}`] = true, [`Z_{EXIT_CELL}_{CELLS}`] = true }
 for i = 0, CELLS do
 	for j = 0, CELLS do
 		for _, axis in { "X", "Z" } do
 			local name = `{axis}_{i}_{j}`
 			local x1, z1, x2, z2 = beside(axis, i, j)
 			local front, back = inMaze(x1, z1), inMaze(x2, z2)
-			if not (front or back) or (inArena(x1, z1) and inArena(x2, z2)) or plan[name] or gates[name] then
+			if not Maze.wall(axis, i, j) then
 				continue
 			end
 			local at = Maze.place(axis, i, j)
@@ -229,13 +222,15 @@ for i = 0, CELLS do
 			for _, side in { { Enum.NormalId.Right, "Z", i, j }, { Enum.NormalId.Left, "Z", i - 1, j }, { Enum.NormalId.Back, "X", i, j }, { Enum.NormalId.Front, "X", i, j - 1 } } do
 				local _, axis, a, b = table.unpack(side)
 				local x1, z1, x2, z2 = beside(axis, a, b)
-				if (inMaze(x1, z1) or inMaze(x2, z2)) and (not fixed(axis, a, b) or gates[`{axis}_{a}_{b}`]) then
+				if (inMaze(x1, z1) and inMaze(x2, z2)) or Maze.GATES[`{axis}_{a}_{b}`] then
 					decal(post, side[1], "post_a")
 				end
 			end
 		end
 	end
 end
+
+rng, ageing = Random.new(SEED + 1), Random.new(SEED + 2)
 
 -- DOORS. Two concrete leaves in steel frames that slide into the wall. The steel is a child of its leaf: move a leaf with
 -- PivotTo and it all goes along. Each leaf keeps where it stands when open and when closed.
@@ -273,10 +268,10 @@ local function door(name: string, frame: CFrame, open: boolean)
 end
 local gateway = half + WALL / 2
 local quarter = CFrame.Angles(0, math.pi / 2, 0)
-door("NorthDoor", CFrame.new(0, 0, -gateway), true)
-door("SouthDoor", CFrame.new(0, 0, gateway), true)
-door("WestDoor", CFrame.new(-gateway, 0, 0) * quarter, true)
-door("EastDoor", CFrame.new(gateway, 0, 0) * quarter, true)
+door("NorthDoor", CFrame.new(0, 0, -gateway), false)
+door("SouthDoor", CFrame.new(0, 0, gateway), false)
+door("WestDoor", CFrame.new(-gateway, 0, 0) * quarter, false)
+door("EastDoor", CFrame.new(gateway, 0, 0) * quarter, false)
 door("ExitDoor", CFrame.new(center(EXIT_CELL), 0, corner(CELLS)), false)
 
 -- the Glade side of its wall: tall blocks of uneven depth, width and height

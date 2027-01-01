@@ -9,12 +9,13 @@ local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Daylight = require(Shared:WaitForChild("Daylight"))
 local Paper = require(Shared:WaitForChild("Paper"))
 local Professions = require(Shared:WaitForChild("Professions"))
 
 local ORDER = { "Medic", "Builder", "Farmer", "Cook", "Maintainer", "Runner" }
 local GLADE_EDGE = 245 -- from the middle to the walls
-local GATE = Vector3.new(0, 4, 252) -- the south one, by the Map Room, stays open for the Runners
+local GATE = Vector3.new(0, 4, 252) -- the south one, by the Map Room, opens by day for the Runners
 local SKETCHES = 4 -- worth going back to draw
 local NEAR = 9 -- the prompt itself takes over from the marker
 
@@ -69,6 +70,12 @@ local function find(action: string, from: Vector3): (ProximityPrompt?, boolean)
 	return best, ready
 end
 
+-- no time to go into the maze: the gate is shut, or about to be
+local function shut(): boolean
+	local phase = workspace:GetAttribute("MazePhase")
+	return phase == "Warning" or phase == "Closed"
+end
+
 local function consider(profession: string, job: Professions.Task, from: Vector3): Goal?
 	local done, target = progress(job)
 	local carrying = player:GetAttribute("Carrying")
@@ -78,8 +85,18 @@ local function consider(profession: string, job: Professions.Task, from: Vector3
 			return nil
 		end
 		local inside = math.max(math.abs(from.X), math.abs(from.Z)) < GLADE_EDGE
+		local phase = workspace:GetAttribute("MazePhase")
+		if phase == "Warning" and not inside then
+			return { profession = profession, job = job, step = 1, text = "The gate is about to close. Get back to the Glade", target = GATE }
+		end
 		if inside and sketches > 0 or sketches >= SKETCHES then
 			return nil -- back to the map first
+		end
+		if shut() then
+			if inside then
+				return nil -- there is other work to do until the morning
+			end
+			return { profession = profession, job = job, step = 1, text = "You are shut out. Stay alive until morning", target = nil }
 		end
 		return {
 			profession = profession, job = job, step = 1,
@@ -144,8 +161,9 @@ local function choose(): Goal?
 	end
 	for _, job in Professions.TASKS[own] do
 		local done, target = progress(job)
-		if done < target and job.blocked ~= "" then
-			return { profession = own, job = job, step = 0, text = job.blocked, target = nil, blocked = true }
+		local why = if job.id == "Explore" and shut() then "The south gate opens in the morning" else job.blocked
+		if done < target and why ~= "" then
+			return { profession = own, job = job, step = 0, text = why, target = nil, blocked = true }
 		end
 	end
 	return nil
@@ -518,6 +536,26 @@ player:GetAttributeChangedSignal("Profession"):Connect(function()
 		announce(`You are a {own}`, Professions.PURPOSE[own])
 	end
 end)
+
+-- what everybody hears of the maze
+local first = true
+local function onPhase()
+	local phase = workspace:GetAttribute("MazePhase")
+	if phase == "Open" then
+		announce("The south gate opens", if first then "Runners, the maze is yours until sunset." else "The maze moved in the night. Old maps may be wrong.")
+		first = false
+	elseif phase == "Warning" then
+		announce("The maze is closing", "Runners, back to the Glade before the gate shuts.")
+	elseif phase == "Nightfall" then
+		announce("Night is falling", "Everybody back to the Glade. This time the gate stays open.")
+	elseif phase == "Invasion" then
+		announce("The other gates are opening", "Stay together until dawn.")
+	elseif phase == "Closed" and workspace:GetAttribute("DayStarted") and Daylight.hours() < 12 then
+		first = true -- another session
+	end
+	update()
+end
+workspace:GetAttributeChangedSignal("MazePhase"):Connect(onPhase)
 
 local function fit()
 	local camera = workspace.CurrentCamera

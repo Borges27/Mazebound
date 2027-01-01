@@ -1,5 +1,5 @@
 --!strict
--- Moves the walls of the maze while it changes, and makes it heard and felt: a rumble from the side of the maze that is moving,
+-- Moves the walls of the maze while it changes, and its gates, and makes it heard and felt: a rumble from the side of the maze that is moving,
 -- and, close by, stone grinding on stone, dust out of the slot and a tremor.
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
@@ -18,17 +18,20 @@ local FLAT = Vector3.new(1, 0, 1)
 
 ---------------------------------------------------------------- the walls
 
-type Wall = { part: BasePart, home: CFrame, rising: boolean, start: number, parts: { BasePart }, offsets: { CFrame }, done: boolean }
+-- home: where it stands, or where a gate is when it stops
+type Wall = { part: BasePart, home: CFrame, from: CFrame, to: CFrame, kind: string, start: number, parts: { BasePart }, offsets: { CFrame }, done: boolean }
 local walls: { [BasePart]: Wall } = {}
 
 local function add(instance: Instance)
 	local part = instance :: BasePart
-	local home, start = part:GetAttribute("Home") :: CFrame?, part:GetAttribute("Start") :: number?
-	if not home or not start then
+	local from, to = part:GetAttribute("From") :: CFrame?, part:GetAttribute("To") :: CFrame?
+	local kind, start = part:GetAttribute("Kind") :: string?, part:GetAttribute("Start") :: number?
+	if not from or not to or not kind or not start then
 		return
 	end
-	local wall: Wall = { part = part, home = home, rising = part:GetAttribute("Rising") == true, start = start, parts = { part }, offsets = { CFrame.identity }, done = false }
-	for _, child in part:GetDescendants() do -- the ivy
+	local home = if kind == "Sink" then from else to
+	local wall: Wall = { part = part, home = home, from = from, to = to, kind = kind, start = start, parts = { part }, offsets = { CFrame.identity }, done = false }
+	for _, child in part:GetDescendants() do -- the ivy, or the steel
 		if child:IsA("BasePart") then
 			table.insert(wall.parts, child)
 			table.insert(wall.offsets, part.CFrame:ToObjectSpace(child.CFrame))
@@ -161,9 +164,9 @@ RunService:BindToRenderStep("Sliding", Enum.RenderPriority.Camera.Value + 1, fun
 		end
 		local away = distance(wall, eye)
 		local elapsed = now - wall.start
-		wall.done = elapsed >= Sliding.TIME
+		wall.done = elapsed >= Sliding.TIME[wall.kind]
 		if away < SEEN or wall.done then
-			local frame = wall.home - Vector3.yAxis * Sliding.depth(wall.rising, elapsed)
+			local frame = wall.from:Lerp(wall.to, Sliding.progress(wall.kind, elapsed))
 			for index, part in wall.parts do
 				table.insert(parts, part)
 				table.insert(frames, frame * wall.offsets[index])

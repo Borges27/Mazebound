@@ -20,8 +20,9 @@ local BREAK_EVERY = 75
 local MAX_BROKEN = 3
 local HERB_BUSHES, HERB_SPACING = 14, 28
 local MEAL_HEALS = 35
-local SECTION = Maze.CELL * 3 -- studs; the maze is drawn in squares of this size
-local SECTIONS = (Maze.CELLS / 3 - 1) / 2 -- on each side of the middle one
+local ACROSS = 3 -- cells of the maze on each side of a square of the map
+local SECTION = Maze.CELL * ACROSS -- studs
+local SECTIONS = (Maze.CELLS / ACROSS - 1) / 2 -- on each side of the middle one
 local GLADE = 1 -- squares that are the Glade, not the maze
 
 local glade = workspace:WaitForChild("Map"):WaitForChild("Glade")
@@ -403,7 +404,7 @@ end
 
 local BOARD = Color3.fromRGB(126, 98, 66)
 
--- the gates are 40 wide; the south one, by the Map Room, stays free for the Runners
+-- the gates are 40 wide; the south one, by the Map Room, is left free for the Runners
 local function barricade(gate: Model)
 	local rail = gate:WaitForChild("Rail") :: BasePart
 	local inward = (Vector3.new(0, rail.Position.Y, 0) - rail.Position).Unit
@@ -563,11 +564,46 @@ end
 
 ---------------------------------------------------------------- Runner
 
-type Section = { x: number, z: number }
+type Line = { axis: string, i: number, j: number }
+-- a square as a Runner saw it, and after how many nights: the maze may have moved since
+type Sketch = { x: number, z: number, night: number, walls: { Line } }
+type Square = { sketch: Sketch, frame: Frame, mark: TextLabel }
+
+local DARK_INK, RED_INK = Color3.fromRGB(52, 38, 26), Color3.fromRGB(150, 52, 34)
+-- how each kind of square looks. What is not explored yet stays blank
+local KINDS = {
+	Current = { line = DARK_INK, faint = 0, wash = Color3.fromRGB(226, 208, 168), veil = 0.35, mark = "" }, -- seen since the last shift
+	Discovered = { line = DARK_INK, faint = 0.6, wash = Color3.fromRGB(150, 132, 100), veil = 0.8, mark = "" }, -- seen before it: may be out of date
+	Changed = { line = RED_INK, faint = 0.55, wash = RED_INK, veil = 0.78, mark = "?" }, -- the sector moved since
+}
+
+local function kind(sketch: Sketch): string
+	local sector = Maze.sectorOf((sketch.x + SECTIONS) * ACROSS, (sketch.z + SECTIONS) * ACROSS)
+	if sector and Maze.changedOn(sector) > sketch.night then
+		return "Changed"
+	end
+	return if Maze.night() > sketch.night then "Discovered" else "Current"
+end
+
+local function observe(x: number, z: number): Sketch
+	local i0, j0 = (x + SECTIONS) * ACROSS, (z + SECTIONS) * ACROSS
+	local walls: { Line } = {}
+	for a = 0, ACROSS do
+		for b = 0, ACROSS - 1 do
+			if Maze.wall("X", i0 + a, j0 + b) then
+				table.insert(walls, { axis = "X", i = a, j = b })
+			end
+			if Maze.wall("Z", i0 + b, j0 + a) then
+				table.insert(walls, { axis = "Z", i = b, j = a })
+			end
+		end
+	end
+	return { x = x, z = z, night = Maze.night(), walls = walls }
+end
 
 local function mapping()
-	local drawn: { [string]: boolean } = {}
-	local sketches: { [Player]: { [string]: Section } } = {}
+	local drawn: { [string]: Square } = {}
+	local sketches: { [Player]: { [string]: Sketch } } = {}
 
 	local desk = parts("MapRoom", "Table")[1]
 	if not desk then
@@ -576,7 +612,7 @@ local function mapping()
 	local paper = Instance.new("Part")
 	paper.Name = "MazeMap"
 	paper.Size = Vector3.new(6.6, 0.05, 6.6)
-	paper.CFrame = CFrame.new(desk.Position + Vector3.new(0, desk.ExtentsSize.Y / 2 + 0.04, 0))
+	paper.CFrame = CFrame.new(desk.Position + Vector3.new(0, desk.ExtentsSize.Y / 2 + 0.04, 0)) * CFrame.Angles(0, -math.pi / 2, 0) -- north is north
 	paper.Anchored = true
 	paper.CanCollide = false
 	paper.Color = Color3.fromRGB(186, 168, 132)
@@ -584,30 +620,76 @@ local function mapping()
 	local face = Instance.new("SurfaceGui")
 	face.Face = Enum.NormalId.Top
 	face.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	face.PixelsPerStud = 60
+	face.PixelsPerStud = 120
 	face.LightInfluence = 1
 	face.Parent = paper
 	paper.Parent = workspace
 
 	local across = SECTIONS * 2 + 1
-	local function ink(x: number, z: number, color: Color3, transparency: number)
-		local square = Instance.new("Frame")
-		square.Size = UDim2.fromScale(0.9 / across, 0.9 / across)
-		square.Position = UDim2.fromScale(0.05 + 0.9 * (x + SECTIONS) / across, 0.05 + 0.9 * (z + SECTIONS) / across)
-		square.BackgroundColor3 = color
-		square.BackgroundTransparency = transparency
-		square.BorderSizePixel = 0
-		local line = Instance.new("UIStroke")
-		line.Color = Color3.fromRGB(64, 48, 34)
-		line.Thickness = 2
-		line.Transparency = 0.35
-		line.Parent = square
-		square.Parent = face
+	local function box(parent: Instance, position: UDim2, size: UDim2, color: Color3, transparency: number): Frame
+		local frame = Instance.new("Frame")
+		frame.Position, frame.Size = position, size
+		frame.BackgroundColor3 = color
+		frame.BackgroundTransparency = transparency
+		frame.BorderSizePixel = 0
+		frame.Parent = parent
+		return frame
 	end
-	for x = -GLADE, GLADE do
-		for z = -GLADE, GLADE do
-			ink(x, z, Color3.fromRGB(112, 120, 74), 0.6)
+	local function write(parent: Instance, text: string, position: UDim2, size: UDim2, height: number, color: Color3): TextLabel
+		local label = Instance.new("TextLabel")
+		label.BackgroundTransparency = 1
+		label.FontFace = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Bold)
+		label.Text, label.TextSize, label.TextColor3 = text, height, color
+		label.Position, label.Size = position, size
+		label.Parent = parent
+		return label
+	end
+	local function ink(line: Line, parent: Instance, look: any)
+		local cell = 1 / ACROSS
+		box(
+			parent,
+			UDim2.new(line.i * cell, if line.axis == "X" then -2 else 0, line.j * cell, if line.axis == "Z" then -2 else 0),
+			if line.axis == "X" then UDim2.new(0, 4, cell, 0) else UDim2.new(cell, 0, 0, 4),
+			look.line,
+			look.faint
+		)
+	end
+	local function paint(square: Square)
+		local look = KINDS[kind(square.sketch)]
+		square.frame.BackgroundColor3, square.frame.BackgroundTransparency = look.wash, look.veil
+		square.mark.Text = look.mark
+		for _, line in square.frame:GetChildren() do
+			if line:IsA("Frame") then
+				line.BackgroundColor3, line.BackgroundTransparency = look.line, look.faint
+			end
 		end
+	end
+	local function draw(key: string, sketch: Sketch)
+		if drawn[key] then
+			drawn[key].frame:Destroy()
+		end
+		local size = 0.94 / across
+		local frame = box(face, UDim2.fromScale(0.03 + size * (sketch.x + SECTIONS), 0.03 + size * (sketch.z + SECTIONS)), UDim2.fromScale(size, size), DARK_INK, 1)
+		local look = KINDS[kind(sketch)]
+		for _, line in sketch.walls do
+			ink(line, frame, look)
+		end
+		local mark = write(frame, "", UDim2.new(), UDim2.fromScale(1, 1), 44, RED_INK)
+		drawn[key] = { sketch = sketch, frame = frame, mark = mark }
+		paint(drawn[key])
+	end
+
+	-- the Glade in the middle of the sheet, and in it what the marks mean
+	local middle = 0.94 * (GLADE * 2 + 1) / across
+	local glade = box(face, UDim2.fromScale(0.5 - middle / 2, 0.5 - middle / 2), UDim2.fromScale(middle, middle), Color3.fromRGB(112, 120, 74), 0.6)
+	write(glade, "The Glade", UDim2.fromScale(0, 0.08), UDim2.fromScale(1, 0.16), 34, DARK_INK)
+	for row, entry in { { "Current", "As it stands now" }, { "Discovered", "Seen before, not checked" }, { "Changed", "Moved in the night" } } do
+		local look = KINDS[entry[1]]
+		local y = 0.18 + row * 0.16
+		local swatch = box(glade, UDim2.new(0.07, 0, y, 0), UDim2.fromOffset(26, 26), look.wash, look.veil)
+		box(swatch, UDim2.fromOffset(0, 11), UDim2.new(1, 0, 0, 4), look.line, look.faint)
+		local label = write(glade, entry[2], UDim2.new(0.07, 36, y, 0), UDim2.new(0.9, -36, 0, 26), 17, DARK_INK)
+		label.TextXAlignment = Enum.TextXAlignment.Left
 	end
 
 	local function count(player: Player)
@@ -624,10 +706,10 @@ local function mapping()
 			return not player or next(sketches[player] or {}) ~= nil
 		end,
 		done = function(player)
-			for key, section in sketches[player] do
-				if not drawn[key] then -- another Runner may have brought the same one
-					drawn[key] = true
-					ink(section.x, section.z, Color3.fromRGB(84, 62, 42), 0.45)
+			for key, sketch in sketches[player] do
+				local old = drawn[key]
+				if not old or old.sketch.night < sketch.night then -- another Runner may have brought the same one
+					draw(key, sketch)
 					add("Done_Draw", 1)
 				end
 			end
@@ -657,9 +739,24 @@ local function mapping()
 		sketches[player] = nil
 	end)
 
-	local explored: { [string]: boolean } = {}
+	local explored: { [string]: number } = {} -- the night after which somebody last sketched it
+	local night = 0
 	while true do
 		task.wait(1)
+		if Maze.night() < night then -- another session: nobody knows this maze
+			for _, square in drawn do
+				square.frame:Destroy()
+			end
+			drawn, explored = {}, {}
+			for player in sketches do
+				forget(player)
+			end
+		elseif Maze.night() > night then
+			for _, square in drawn do
+				paint(square)
+			end
+		end
+		night = Maze.night()
 		for player, own in sketches do
 			local character = player.Character
 			if not character or PlayerCondition.get(player) == "Dead" or not Roster.duty(player, "Runner") then
@@ -669,11 +766,12 @@ local function mapping()
 			local x, z = math.round(position.X / SECTION), math.round(position.Z / SECTION)
 			local key = `{x},{z}`
 			local ring = math.max(math.abs(x), math.abs(z))
-			if ring > GLADE and ring <= SECTIONS and not drawn[key] and not own[key] then
-				own[key] = { x = x, z = z }
+			local known = own[key] or (drawn[key] and drawn[key].sketch)
+			if ring > GLADE and ring <= SECTIONS and (not known or known.night < night) then
+				own[key] = observe(x, z)
 				count(player)
-				if not explored[key] then
-					explored[key] = true
+				if (explored[key] or -1) < night then
+					explored[key] = night
 					add("Done_Explore", 1)
 				end
 			end

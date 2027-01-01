@@ -5,16 +5,17 @@ local Lighting = game:GetService("Lighting")
 
 local Daylight = {}
 
--- a session is one day and the morning after: minute of the session, hour of the day. The minutes follow the phases in CLAUDE.md
+-- a session is two days and the morning after. Minute of the session, and hours since the midnight before it began.
+-- The chapters are in CLAUDE.md; here they always take their full time, because there is no chapter system yet
 local SCHEDULE = {
 	{ 0, 8 }, -- The Arrival
-	{ 2, 9 }, -- The Glade
-	{ 8, 12 }, -- The Maze
-	{ 16, 17.4 }, -- The Alpha: the sun goes down
-	{ 20, 20 }, -- The Breach, in the dark
-	{ 24, 25.5 }, -- The Last Night
-	{ 26, 29.2 }, -- The Escape, from first light
-	{ 30, 32 },
+	{ 2, 9 }, -- The Exploration
+	{ 9, 19.5 }, -- a short night, while the maze changes
+	{ 11, 24 + 7 }, -- The Key
+	{ 18, 24 + 17.5 }, -- The Nightfall
+	{ 20, 24 + 20 }, -- The Invasion, in the dark
+	{ 25, 48 + 5 }, -- The Escape, from first light
+	{ 30, 48 + 8 },
 }
 local STARTED = "DayStarted" -- attribute of workspace: server time at which the session began
 
@@ -86,8 +87,8 @@ function Daylight.start()
 	workspace:SetAttribute(STARTED, workspace:GetServerTimeNow())
 end
 
--- 0 to 24
-function Daylight.hour(): number
+-- hours since the midnight before the session began: 31 is seven in the morning of the second day. Starts again with each session
+function Daylight.hours(): number
 	local started = workspace:GetAttribute(STARTED)
 	if not started then
 		return SCHEDULE[1][2]
@@ -96,10 +97,15 @@ function Daylight.hour(): number
 	for i = 2, #SCHEDULE do
 		local from, to = SCHEDULE[i - 1], SCHEDULE[i]
 		if minute <= to[1] then
-			return math.map(minute, from[1], to[1], from[2], to[2]) % 24
+			return math.map(minute, from[1], to[1], from[2], to[2])
 		end
 	end
 	return SCHEDULE[1][2]
+end
+
+-- 0 to 24
+function Daylight.hour(): number
+	return Daylight.hours() % 24
 end
 
 -- whether torches and lanterns burn

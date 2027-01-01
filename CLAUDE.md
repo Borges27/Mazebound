@@ -23,9 +23,9 @@ The main objective is to survive the Glade, discover how to escape the maze and 
 ### World Layout
 
 - **The Glade** is a square, open area in the center of the map where the players live. All settlement buildings are inside it.
-- **The Maze** surrounds the Glade on all four sides. Each side of the Glade has one gate. One of them opens at the start; the other three only open for the Invasion.
+- **The Maze** surrounds the Glade on all four sides. Each side of the Glade has one gate. The south gate opens in the morning and closes at sunset; the other three only open for the Invasion.
 - **The exit** is a door in the outer part of the maze. It is the only way out, and it needs the Maze Key.
-- **The maze changes over time.** Its layout is not fixed: walls move between chapters, so routes that Runners know can close and new ones can open. Each session starts with another maze, and each change moves about a third of the walls that can move (initial value). The gates, the exit and the Alpha's arena stay where they are.
+- **The maze changes every night.** Some of its eight sectors change their layout, so routes that Runners know can close and new ones can open. See section 19.
 
 ### Core Design Principles
 
@@ -67,14 +67,14 @@ With the transitions, a session takes about 30 minutes. Durations are maximums a
 - During a jump the screen fades, a short text says how much time has passed, and living players wake up in the Glade.
 - If the objective was met, players in the maze bring back what they carry. If the time ran out, whoever is still outside the Glade loses it.
 - Resources, buildings, injuries, infections and maps carry over. Work done earlier must be felt in the Invasion and the Escape.
-- The maze changes during the jump, so walls never move with players inside.
+- The maze changes at night, when its gate is closed. A Runner who did not come back is shut out with the moving walls until morning, and a wall never comes up where somebody stands.
 - A jump never heals or repairs anything by itself.
 
 ### Time of Day
 
 Each chapter has its own hour: The Arrival is in the morning, The Exploration and The Key are in daylight, The Nightfall is at sunset, The Invasion is in the dark and The Escape begins at first light.
 
-`Shared/Daylight.luau` still follows the earlier design, a single continuous day. It has to change when the chapter system is built.
+Until the chapter system is built, `Shared/Daylight.luau` runs the chapters as a clock: each one takes its full time, with a short night of two minutes between The Exploration and The Key. `Server/DayCycle.server.luau` runs the steps of the maze on it.
 
 ---
 
@@ -240,13 +240,13 @@ Responsibilities:
 - Search for clues and shortcuts.
 - Recover useful objects and resources.
 - Investigate unusual locations.
-- Return to the Glade before the chapter's time runs out.
+- Return to the Glade before the gate closes at sunset.
 - Find antidotes and bring them back to the Glade.
 - Participate in special expeditions.
 - Fight and survive encounters with Grievers.
 
 Potential gameplay mechanics:
-- Individual and shared maps.
+- Individual and shared maps (section 19).
 - Stamina management.
 - Maze exploration progression.
 - Griever encounters.
@@ -702,7 +702,7 @@ Players arrive at the Glade.
 - Players receive their professions at random.
 - Leadership positions are assigned.
 - Players become familiar with the settlement.
-- The first of the four gates opens at the end of the chapter.
+- The south gate opens for the first time at the end of the chapter.
 
 ### Chapter 2 - The Exploration
 
@@ -728,7 +728,7 @@ The rest of the community prepares food, defenses and medical supplies, knowing 
 
 ### Chapter 4 - The Nightfall
 
-Everyone is back in the Glade. The first gate no longer closes.
+Everyone is back in the Glade. The siren sounds, but this time the south gate does not close.
 
 - Reinforce barricades and block entrances.
 - Treat the injured and decide about the infected.
@@ -815,7 +815,7 @@ These rules should be respected when implementing systems.
 3. Only the Leader can make the designated final decision regarding infected players.
 4. The Second-in-Command takes over when the Leader is unavailable.
 5. Keepers supervise departments rather than replacing the Leader.
-6. One gate opens at the start. The other three opening during The Invasion is a mandatory story event.
+6. The south gate opens by day and closes at sunset, except on the last evening. The other three opening during The Invasion is a mandatory story event.
 7. No decision or missed objective can block the story. The session always moves on to the next chapter.
 8. Rescue missions require authorization and involve real risks.
 9. Execution deaths cannot be reversed.
@@ -835,7 +835,7 @@ The following points still need to be discussed and finalized.
 - [ ] Tested scaling values for smaller lobbies.
 - [ ] Exact probability values for Runner reputation.
 - [ ] Robux price and implementation of Runner priority.
-- [ ] Tested share of the maze that changes between chapters.
+- [ ] Tested number of maze sectors that change each night.
 - [ ] Exact Griever attack probabilities.
 - [ ] Tested number of antidotes and chance to recover without one.
 - [ ] Whether slowing an infection consumes specific resources.
@@ -1037,3 +1037,73 @@ This is what makes predefined animations work. With equal bodies, hands always m
 - Studio's Avatar Settings window fixes: R15, height 100% scaled to 5.5 studs, width 70%, head 95%, a single collider and the standard R15 animations. Scripts cannot read or change those settings, so check them in a playtest after any change.
 - `Server/CharacterSpawner.server.luau` fixes the rest on every spawn: body type 0, proportions 0, depth 85%, Roblox's basic torso, arms and legs, and one body scale. Avatar Settings counts the head in the height, so without that scale a tall head would mean a smaller body. The total height therefore varies slightly with the head shape. If the height in Avatar Settings changes, measure `BODY_SCALE` again.
 - That script also owns spawning and respawning. Automatic spawning is off, and other scripts must not load characters themselves.
+
+---
+
+## 19. Maze Layout: Daily Changes
+
+The maze is not static. Its layout changes every night through a hidden mechanical system built into its walls.
+
+It is divided into eight independent sectors around the Glade. Each has its own corridors, walls and intersections, and connections to the sectors beside it.
+
+### 19.1 Daily Cycle
+
+**Daytime: exploration**
+- The gate opens and Runners can enter.
+- Players discover corridors, intersections and new areas.
+- The layout stays the same throughout the day.
+
+**Sunset: warning**
+- A siren signals that the maze is about to close.
+- Runners must return to the Glade.
+- The gate closes. Players still inside are trapped until morning.
+
+**Night: maze shift**
+- The selected sectors change, one after the other.
+- Walls slide into the ground and others come up, so known routes disappear and new ones open.
+- The shift is finished before the next morning.
+
+Only the south gate follows this cycle. On the last evening, The Nightfall, it stays open, and the other three open for The Invasion.
+
+### 19.2 Types of Changes
+
+- Walls that block corridors.
+- Corridors that change direction.
+- Existing passages that become inaccessible, and closed ones that open.
+- New connections between sectors.
+- Dead ends in routes that were explored before.
+
+The whole maze never changes at once: only the selected sectors do.
+
+### 19.3 Progressive Difficulty
+
+- The first nights change few sectors, and use their more direct layouts.
+- Later nights change more sectors, and use their more roundabout layouts.
+- Players gradually lose confidence in the paths they memorized.
+
+Initial values: 2 sectors on the first night, 4 on the second, 6 from the third on. They are in `SHIFTS`, in `Server/Maze.luau`. A session has two nights today.
+
+### 19.4 Runner Mapping
+
+Runners sketch what they cross and draw it on the shared map in the Map Room. The map shows four kinds of area:
+
+| Kind | Meaning |
+|---|---|
+| Unknown | Not explored. It stays blank. |
+| Current | Seen since the last shift: it is as drawn. |
+| Discovered | Explored before the last shift and not checked since. It may be out of date. |
+| Changed | Explored, but its sector moved afterwards. The old drawing stays, marked as wrong. |
+
+A shift never erases the map. Players keep what they know, and have to go back to confirm it.
+
+### 19.5 Technical Design
+
+- The maze has 27 by 27 cells. The Glade takes the middle 9 by 9, and each sector is another 9 by 9.
+- Each sector has 8 predefined configurations. Every one of them reaches all the cells of the sector and uses the same number of walls.
+- Two neighboring sectors meet at 3 fixed connection points, of which 2 are always open.
+- The gates, the exit and the Alpha's arena never move.
+- Each session has one seed. The first layout and every shift follow from it. The server owns the layout, so all players have the same one.
+
+During a shift the server selects the sectors, chooses configurations and connections, checks that every cell can still be reached, moves the walls and updates its plan. A sector stays as it is for the night if the creature is in it, or if one of its walls is still waiting for somebody to move.
+
+`Art/Map/studio/blockout.luau` builds the map from the same plan. After changing the size, the sectors or the configurations, run it again.
