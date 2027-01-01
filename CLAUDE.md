@@ -79,6 +79,28 @@ Everything carries over from one day to the next: resources, buildings, injuries
 
 This is what keeps a session from going on forever. It adds pressure, but it never starts the Invasion and it never ends the session by itself.
 
+#### The Ride
+
+The Box is an iron cage in a deep concrete shaft, under a steel hatch in the middle of the Glade. It takes 27 seconds to come up.
+
+| Seconds | What the newcomers live |
+|---|---|
+| 0-4 | They wake on the floor in the dark. Blurred lights go by |
+| 4-10 | They look up the shaft, and the lights pass faster and faster |
+| 10-15 | They stand and look round the cage, at each other and at the supplies |
+| 15-18 | The alarm: red light, sparks and shaking, until it brakes |
+| 18-21 | It stops. Dark and silence |
+| 21-25 | The hatch opens and the daylight comes in |
+| 25-27 | The cage rises into the Glade, its gates open and they can move, with no cut |
+
+- This is seen through the player's own eyes on their first arrival of the session, and it can be skipped. On later arrivals the camera stays behind the player.
+- On the first morning everybody comes up together, once their games have loaded. Whoever joins later that morning comes up alone.
+- On the other mornings the whole Glade hears it coming and sees the hatch open. The supplies are in the stores when it arrives.
+- The cage stays up at least 20 seconds. When nobody is in it, it goes down empty and the hatch shuts.
+- On the morning it does not come, nothing is heard and the hatch stays shut.
+
+The seconds and speeds are in `Shared/Ride.luau`.
+
 ### How a Session Ends
 
 - **Escape:** The Escape ends when every living player is out or when its time runs out. Players who got out win.
@@ -90,7 +112,7 @@ The Invasion is never triggered by time. It only happens after the key is used.
 
 The Arrival is in the morning. Each of The Days goes from morning through sunset to night. The Nightfall is at sunset, The Invasion is in the dark and The Escape begins at first light.
 
-`Server/Session.server.luau` runs the session and `Server/Box.luau` brings people and supplies. What opens the exit has to set the attribute `KeyUsed` of workspace to true: that day then ends with The Nightfall. Still missing: the lobby (a session starts with the first player), the Box as a lift that moves, and the key itself.
+`Server/Session.server.luau` runs the session and `Server/Box.luau` brings people and supplies. What opens the exit has to set the attribute `KeyUsed` of workspace to true: that day then ends with The Nightfall. Still missing: the lobby (a session starts with the first player), and the key itself.
 
 ---
 

@@ -449,13 +449,9 @@ local function lantern(parent: Instance, hook: CFrame, drop: number, brightness:
 	end
 end
 
--- the Box, where everyone arrives
+-- where everyone arrives. This only keeps the place free: box.luau puts the Box itself here
 local box = group("Box", glade)
-part(box, "Platform", V(26, 0.6, 26), CFrame.new(0, 0.3, 0), Enum.Material.DiamondPlate, Color3.fromRGB(110, 110, 108))
-for _, s in { -1, 1 } do
-	part(box, "Rim", V(30, 1, 2), CFrame.new(0, 0.5, s * 14), Enum.Material.Metal, Color3.fromRGB(84, 80, 74))
-	part(box, "Rim", V(2, 1, 26), CFrame.new(s * 14, 0.5, 0), Enum.Material.Metal, Color3.fromRGB(84, 80, 74))
-end
+part(box, "Platform", V(32, 1, 32), CFrame.new(0, 0.1, 0), Enum.Material.DiamondPlate, Color3.fromRGB(110, 110, 108))
 
 -- The houses are models from Blender. The boxes are what you bump into; they cannot be seen, the models are laid over them
 -- BOXES written by ../src/homestead.py and ../src/buildings.py: name, position, size, orientation

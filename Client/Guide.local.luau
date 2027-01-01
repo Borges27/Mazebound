@@ -411,6 +411,9 @@ local function announce(head: string, text: string)
 	telling = true
 	task.spawn(function()
 		while #queue > 0 do
+			while player:GetAttribute("Underground") do -- not on the way up (Client/Box)
+				task.wait(0.25)
+			end
 			local said = table.remove(queue, 1) :: { string }
 			headline.Text, under.Text = said[1], said[2]
 			line.Size = UDim2.fromOffset(0, 2)
@@ -551,7 +554,7 @@ local function onPhase()
 		else
 			boxCame = true
 			if not first then
-				announce("The Box is up", "It brought supplies for the day.")
+				announce("The Box is coming up", "It brings supplies for the day.")
 			end
 		end
 		announce("The south gate opens", if first then "Runners, the maze is yours until sunset." else "The maze moved in the night. Old maps may be wrong.")
@@ -580,6 +583,11 @@ workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 fit()
 gui.Parent = player:WaitForChild("PlayerGui")
 RunService.PreRender:Connect(place)
+local function hide()
+	gui.Enabled = not player:GetAttribute("Underground")
+end
+player:GetAttributeChangedSignal("Underground"):Connect(hide)
+hide()
 
 local own = player:GetAttribute("Profession") :: string?
 if own then
