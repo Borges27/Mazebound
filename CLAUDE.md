@@ -1089,6 +1089,21 @@ The temperature system should create cooperation between professions:
 
 This gives several professions a shared reason to contribute to the community's survival.
 
+### 16.5 What the Game Does Today
+
+All numbers are initial values. `Shared/Cold.luau` has the states and `Server/Warmth.luau` the rest.
+
+- It is cold from sunset (19:12) to 6:30. The cold counts by the hour of the day, so a whole night chills the same whether it takes 2 minutes or the 5 of The Invasion.
+- **In the open**, a player is Cold after about 25 seconds of a normal night, Very Cold after 50 and Critical after 75. Very Cold walks at 85%, Critical at 70%, and neither recovers health by itself.
+- Who spends a whole normal night outside loses about a third of their health, so Runners who are shut out survive it.
+- **Under a roof** the cold comes at half the speed, and until the Box stops it never goes past the first state.
+- **The night fire** is the ring of stones in the council circle. Maintainers stack its wood, one load (2 firewood) for every 10 players, and anybody can light it at nightfall. It warms everyone within 22 studs. With less wood than the night needs, it goes out before morning.
+- The Kitchen fire is banked at night and warms nobody, so the wood for cooking and the wood for warmth are separate.
+- A hot meal at the table takes away one state. A ration does not.
+- Each night after the Box stops, the cold grows by half of what a normal night has. From the second one on, nobody survives a whole night in the open.
+
+Still missing: shelters and clothing, beds, and the energy that Cold should use up faster.
+
 ---
 
 ## 17. Additional Unresolved Design Decisions
@@ -1103,10 +1118,9 @@ The following construction and temperature decisions remain open:
 - [ ] Whether houses are assigned to groups or freely shared.
 - [ ] Whether player-built structures disappear at the end of each session or persist between sessions.
 - [ ] Whether the pre-built infrastructure remains permanent.
-- [ ] Exact temperature thresholds and effects.
-- [ ] The temperature at each hour, and how much colder the nights get.
+- [ ] Tested temperature thresholds and effects.
+- [ ] Tested speed of the cold, and how much worse the nights get.
 - [ ] Whether clothing is a separate equipment system.
-- [ ] Whether hot food provides warmth, recovery, or both.
 - [ ] How cold affects players during The Invasion and The Escape.
 
 
@@ -1250,6 +1264,7 @@ When there are fewer meals than players, the Leader chooses who eats first: ever
 ### 20.4 After the Box Stops
 
 - The firewood needed for the night doubles.
+- Each night is colder than the one before (section 16.5).
 - Frost kills half of the Gardens on the first night and the rest on the second. Bushes stop giving berries on the second night as well.
 - From then on the community only has what it stored.
 
@@ -1263,4 +1278,4 @@ A community that never finds the exit falls at around the 10th to 12th day, a li
 - A ration that was not eaten keeps for the next day, but nobody eats twice in one day. It is lost if the player dies.
 - Who starves is dead like any other: while the Box still comes, they are back with the one of the following morning.
 
-Still missing: tiring faster (there is no stamina yet), the Leader's choice of who eats first, the firewood for the night and the frost.
+Still missing: tiring faster (there is no stamina yet) and the Leader's choice of who eats first.

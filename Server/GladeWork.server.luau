@@ -2,10 +2,13 @@
 -- The work of the Glade: what can be done, where, by whom, and what it gives.
 -- Every place of work is a ProximityPrompt. The server decides; the client only hides the prompts its player cannot use
 -- (Client/Prompts), from the prompt's attributes: Profession, Carrying (what must be in the hands, "" for nothing) and Ready.
--- ReplicatedStorage.Work holds what the community has and has done, as attributes: Stock_<thing> and Done_<task>.
+-- ReplicatedStorage.Work holds what the community has and has done, as attributes: Stock_<thing> and Done_<task>,
+-- and FireLit, whether the night fire burns. Its wood is Stock_Fuel.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Cold = require(ReplicatedStorage.Shared.Cold)
+local Daylight = require(ReplicatedStorage.Shared.Daylight)
 local Hunger = require(ReplicatedStorage.Shared.Hunger)
 local Carrying = require(script.Parent.Carrying)
 local Maze = require(script.Parent.Maze)
@@ -17,6 +20,8 @@ local REACH = 9
 local REGROW = 60 -- bushes
 local GROW = 50 -- a watered row, from bare to ripe
 local GROW_STEPS = 5
+local WARMED = 5 -- players that one firewood keeps warm for a night
+local FROSTED, WITHERED = Color3.fromRGB(104, 92, 72), Color3.fromRGB(150, 128, 104)
 local BOARDS = 5 -- to close a gate
 local BREAK_EVERY = 75
 local MAX_BROKEN = 3
@@ -30,7 +35,7 @@ local glade = workspace:WaitForChild("Map"):WaitForChild("Glade")
 
 local work = Instance.new("Folder")
 work.Name = "Work"
-local AT_FIRST = { Ingredients = 2, Firewood = 2, Meals = 0, Wood = 2, Herbs = 0, Medicine = 1, Metal = 0, Fabric = 0 }
+local AT_FIRST = { Ingredients = 2, Firewood = 2, Fuel = 0, Meals = 0, Wood = 2, Herbs = 0, Medicine = 1, Metal = 0, Fabric = 0 }
 for thing, amount in AT_FIRST do
 	work:SetAttribute("Stock_" .. thing, amount)
 end
@@ -215,6 +220,7 @@ end
 
 local function garden()
 	local crops = parts("Gardens", "Crop")
+	local kills: { () -> () } = {}
 	for _, row in parts("Gardens", "Row") do
 		local crop: BasePart? = nil
 		for _, candidate in crops do
@@ -227,7 +233,7 @@ local function garden()
 		end
 		local plants = crop
 		local size, base = plants.Size, plants.CFrame * CFrame.new(0, -plants.Size.Y / 2, 0)
-		local bare = row.Color
+		local bare, green = row.Color, plants.Color
 		local state = "Ripe"
 		local function grow(share: number)
 			plants.Transparency = if share > 0 then 0 else 1
@@ -239,7 +245,17 @@ local function garden()
 			sown += 1
 			state = "Ripe"
 			row.Color = bare
+			plants.Color = green
 			grow(1)
+		end)
+		table.insert(kills, function()
+			sown += 1
+			if state ~= "Bare" then
+				grow(0.45)
+			end
+			state = "Dead"
+			row.Color = bare
+			plants.Color = FROSTED:Lerp(Color3.new(), math.random() * 0.25)
 		end)
 		local place = along(row)
 		offer(place, {
@@ -277,6 +293,20 @@ local function garden()
 			end,
 		})
 	end
+	-- one half the first night, the rest the second
+	Random.new():Shuffle(kills)
+	local killed = 0
+	table.insert(resets, function()
+		killed = 0
+	end)
+	workspace:GetAttributeChangedSignal("Frost"):Connect(function()
+		local frost = (workspace:GetAttribute("Frost") or 0) :: number
+		while killed < #kills * math.min(1, frost / 2) do
+			killed += 1
+			kills[killed]()
+		end
+		refresh()
+	end)
 	for _, trough in parts("WaterTank", "Trough") do
 		offer(along(trough), { profession = "Farmer", action = "Fill a bucket", work = "Fill", object = "Water tank", hold = 2, gives = "Water" })
 	end
@@ -284,11 +314,15 @@ end
 
 ---------------------------------------------------------------- Cook
 
+local function frozen(): boolean
+	return ((workspace:GetAttribute("Frost") or 0) :: number) >= 2
+end
+
 -- something to pick on a bush, which then needs time to grow back
-local function pickable(bush: BasePart, job: Job)
+local function pickable(bush: BasePart, job: Job, tender: boolean?)
 	local bareUntil = 0
 	job.ready = function()
-		return os.clock() >= bareUntil
+		return os.clock() >= bareUntil and not (tender and frozen())
 	end
 	job.done = function()
 		bareUntil = os.clock() + REGROW
@@ -316,8 +350,17 @@ local function kitchen()
 		})
 	end
 	for _, bush in parts("Bushes", "Bush_Leaves") do
-		pickable(bush, { profession = "Cook", action = "Pick berries", work = "Pick", object = "Bush", hold = 3, gives = "Berries" })
+		pickable(bush, { profession = "Cook", action = "Pick berries", work = "Pick", object = "Bush", hold = 3, gives = "Berries" }, true)
 	end
+	workspace:GetAttributeChangedSignal("Frost"):Connect(function()
+		for _, bush in parts("Bushes", "Bush_Leaves") do
+			local leaves = bush:FindFirstChildOfClass("SurfaceAppearance")
+			if leaves then
+				leaves.Color = if frozen() then WITHERED else Color3.new(1, 1, 1)
+			end
+		end
+		refresh()
+	end)
 	local fire, chimney = parts("Kitchen", "Firewood")[1], parts("Kitchen", "Chimney")[1]
 	if fire and chimney then
 		-- facing the open side of the hearth; Client/Stores hangs the pot there
@@ -351,6 +394,70 @@ local function kitchen()
 		ration.GamepadKeyCode = Enum.KeyCode.ButtonY
 		ration.UIOffset = Vector2.new(0, -62)
 	end
+end
+
+---------------------------------------------------------------- the night fire
+
+-- in the ring of stones of the council. Its wood is stacked by day, somebody lights it at nightfall, and it burns as much as
+-- the living need: with less than that, it goes out before morning
+local function nightFire()
+	local pit = parts("Council", "FirePit")[1]
+	if not pit then
+		return
+	end
+	local place = spot(pit, pit.Position + Vector3.new(0, 1, 0)) -- the disc lies on its side: its top is not its Y
+	local function lit(): boolean
+		return work:GetAttribute("FireLit") == true
+	end
+	offer(place, {
+		profession = "Maintainer", action = "Build up the fire", work = "Place", object = "Night fire", hold = 1, carrying = "Firewood",
+		makes = { Fuel = 2 }, counts = "Fire",
+	})
+	offer(place, {
+		action = "Light the fire", work = "Light", object = "Night fire", hold = 2.5, counts = "Light",
+		ready = function()
+			return not lit() and stock("Fuel") > 0 and Daylight.isDark(Daylight.hour())
+		end,
+		done = function()
+			work:SetAttribute("FireLit", true)
+		end,
+	})
+	local burnt = 0 -- of the piece that is burning
+	table.insert(resets, function()
+		burnt = 0
+		work:SetAttribute("FireLit", false)
+	end)
+	task.spawn(function()
+		local before, wasDark = Daylight.hour(), false
+		while true do
+			task.wait(0.5)
+			local hour = Daylight.hour()
+			local dark = Daylight.isDark(hour)
+			if lit() then
+				if Cold.isNight(hour) and Cold.isNight(before) then
+					local need = math.ceil(PlayerCondition.count() / WARMED) * (if workspace:GetAttribute("BoxStopped") then 2 else 1)
+					burnt += need * Cold.share((hour - before) % 24)
+				end
+				while burnt >= 1 and stock("Fuel") > 0 do
+					burnt -= 1
+					add("Stock_Fuel", -1)
+				end
+				if stock("Fuel") == 0 or not dark then
+					if burnt > 0.5 and stock("Fuel") > 0 then
+						add("Stock_Fuel", -1) -- what is left of it is no use another night
+					end
+					burnt = 0
+					work:SetAttribute("FireLit", false)
+					refresh()
+				end
+			end
+			before = hour
+			if dark ~= wasDark then
+				wasDark = dark
+				refresh()
+			end
+		end
+	end)
 end
 
 ---------------------------------------------------------------- Maintainer
@@ -872,6 +979,7 @@ end
 
 garden()
 kitchen()
+nightFire()
 hauling()
 building()
 infirmary()

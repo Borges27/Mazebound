@@ -7,6 +7,8 @@ export type Task = {
 	text: string,
 	target: number, -- for a full lobby
 	eaters: number?, -- one for every so many living players instead
+	colder: boolean?, -- twice as much once the Box has stopped
+	frost: string?, -- why there is nothing to do for it after the second night of frost
 	stock: { string }?, -- what the task depends on, shown next to it
 	steps: { { action: string, text: string } }, -- the prompts to go through, in order
 	blocked: string, -- why there is nothing to do for it now
@@ -70,12 +72,12 @@ Professions.TASKS = {
 		{
 			id = "Harvest", text = "Feed the Kitchen", target = 8,
 			steps = { { action = "Harvest", text = "Harvest a ripe row in the Gardens" }, { action = "Store the vegetables", text = "Take the basket to the Kitchen" } },
-			blocked = "Nothing is ripe. Water the bare rows.",
+			blocked = "Nothing is ripe. Water the bare rows.", frost = "The frost killed the Gardens.",
 		},
 		{
 			id = "Water", text = "Water the Gardens", target = 6,
 			steps = { { action = "Fill a bucket", text = "Fill a bucket at the water tank" }, { action = "Water", text = "Pour it on a bare row" } },
-			blocked = "No row is bare yet.",
+			blocked = "No row is bare yet.", frost = "The frost killed the Gardens.",
 		},
 	},
 	Medic = {
@@ -99,12 +101,17 @@ Professions.TASKS = {
 		{
 			id = "Forage", text = "Pick berries", target = 5,
 			steps = { { action = "Pick berries", text = "Pick berries from the bushes" }, { action = "Store the berries", text = "Take them to the Kitchen" } },
-			blocked = "The bushes need time to grow back.",
+			blocked = "The bushes need time to grow back.", frost = "The frost took the berries.",
 		},
 	},
 	Maintainer = {
 		{
-			id = "Firewood", text = "Keep the fire going", target = 6,
+			id = "Fire", text = "Wood for the night fire", target = 2, eaters = 10, colder = true, stock = { "Fuel" },
+			steps = { { action = "Gather firewood", text = "Chop firewood from a fallen trunk" }, { action = "Build up the fire", text = "Stack it in the ring of stones" } },
+			blocked = "",
+		},
+		{
+			id = "Firewood", text = "Firewood for the Kitchen", target = 6,
 			steps = { { action = "Gather firewood", text = "Chop firewood from a fallen trunk" }, { action = "Stack the firewood", text = "Stack it by the Kitchen fire" } },
 			blocked = "",
 		},
@@ -123,10 +130,18 @@ Professions.EAT = {
 	blocked = "",
 } :: Task
 
+-- at nightfall: anybody can light it
+Professions.LIGHT = {
+	id = "Light", text = "Light the night fire", target = 1, stock = { "Fuel" },
+	steps = { { action = "Light the fire", text = "Light it in the ring of stones" } },
+	blocked = "",
+} :: Task
+Professions.WARM = { id = "Warm", text = "Get warm", target = 1, steps = {}, blocked = "" } :: Task
+
 -- fewer players, less work
 function Professions.target(work: Task, players: number): number
 	if work.eaters then
-		return math.max(1, math.ceil(players / work.eaters))
+		return math.max(1, math.ceil(players / work.eaters)) * (if work.colder and workspace:GetAttribute("BoxStopped") then 2 else 1)
 	end
 	local share = if players >= 15 then 1 elseif players >= 10 then 0.75 else 0.5
 	return math.ceil(work.target * share)

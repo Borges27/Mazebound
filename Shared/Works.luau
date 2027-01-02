@@ -91,6 +91,10 @@ local Works: { [string]: Work } = {
 		animation = "Work_Lean", holds = "Water", tilt = "Fill", focus = Vector3.new(0, 0, -2.1),
 		marks = { Pour = { sound = 9125619398, parts = { R(0.55, 1.9) }, volume = 0.9, pitch = 0.85 } },
 	},
+	Light = {
+		animation = "Work_Lean", tool = "Stick", focus = Vector3.new(0, 0, -2.3),
+		marks = { Pour = { sound = 150367086, parts = { R(0, 0.9) }, volume = 0.6 } },
+	},
 	Place = { animation = "Work_Lean", tilt = "Place", focus = Vector3.new(0, 0, -2.3), marks = {} },
 }
 

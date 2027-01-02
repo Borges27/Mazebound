@@ -6,8 +6,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Hunger = require(ReplicatedStorage.Shared.Hunger)
 local PlayerCondition = require(script.Parent.PlayerCondition)
+local Warmth = require(script.Parent.Warmth)
 
 local HEALS = 35
+local WARMS = 1 -- levels of cold, when it is hot from the table
 
 local Meals = {}
 
@@ -15,11 +17,6 @@ local function setLevel(player: Player, level: number)
 	local entry = Hunger.LEVELS[level]
 	player:SetAttribute("Hunger", if entry then entry.name else nil)
 	PlayerCondition.pace(player)
-	-- Roblox's own script, which gives health back little by little
-	local recovery = player.Character and player.Character:FindFirstChild("Health")
-	if recovery and recovery:IsA("Script") then
-		recovery.Enabled = level == 0
-	end
 end
 
 local function eat(player: Player)
@@ -34,6 +31,7 @@ end
 function Meals.eat(player: Player)
 	player:SetAttribute("Served", true)
 	eat(player)
+	Warmth.warm(player, WARMS)
 end
 
 function Meals.takeRation(player: Player)

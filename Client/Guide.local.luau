@@ -9,6 +9,8 @@ local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Cold = require(Shared:WaitForChild("Cold"))
+local Daylight = require(Shared:WaitForChild("Daylight"))
 local Hunger = require(Shared:WaitForChild("Hunger"))
 local Paper = require(Shared:WaitForChild("Paper"))
 local Professions = require(Shared:WaitForChild("Professions"))
@@ -16,11 +18,18 @@ local Professions = require(Shared:WaitForChild("Professions"))
 local ORDER = { "Medic", "Builder", "Farmer", "Cook", "Maintainer", "Runner" }
 local GLADE_EDGE = 245 -- from the middle to the walls
 local GATE = Vector3.new(0, 4, 252) -- the south one, by the Map Room, opens by day for the Runners
+local FIRE = Vector3.new(-62, 2, 40) -- Council.FirePit
 local SKETCHES = 4 -- worth going back to draw
 local NEAR = 9 -- the prompt itself takes over from the marker
 
 local player = Players.LocalPlayer
 local work = ReplicatedStorage:WaitForChild("Work")
+local owner: { [string]: { string } } = {} -- of the tasks that belong to a profession
+for profession, list in Professions.TASKS do
+	for _, job in list do
+		owner["Done_" .. job.id] = { profession, job.text }
+	end
+end
 
 type Goal = { profession: string, job: Professions.Task, step: number, text: string, target: Instance | Vector3 | nil, blocked: boolean? }
 
@@ -135,6 +144,20 @@ local function mealtime(from: Vector3): Goal?
 	return if prompt then { profession = player:GetAttribute("Profession") :: string, job = Professions.EAT, step = 1, text = "", target = prompt } else nil
 end
 
+-- what the night asks for, before any other work
+local function nightfall(from: Vector3): Goal?
+	local own = player:GetAttribute("Profession") :: string
+	local level = Cold.level(player)
+	local unlit = find("Light the fire", from)
+	if unlit and (level > 0 or duty("Maintainer")) then
+		return { profession = own, job = Professions.LIGHT, step = 1, text = "", target = unlit }
+	end
+	if level >= 2 and work:GetAttribute("FireLit") and not player:GetAttribute("Carrying") and math.max(math.abs(from.X), math.abs(from.Z)) < GLADE_EDGE then
+		return { profession = own, job = Professions.WARM, step = 1, text = "Sit by the fire until you stop shaking", target = FIRE }
+	end
+	return nil
+end
+
 local current: Goal? = nil
 
 local function choose(): Goal?
@@ -144,12 +167,12 @@ local function choose(): Goal?
 		return nil
 	end
 	local from = character:GetPivot().Position
-	local meal = mealtime(from)
-	if meal then
-		return meal
+	local urgent = nightfall(from) or mealtime(from)
+	if urgent then
+		return urgent
 	end
 	-- the task already begun comes first, unless it was only a favour and there is own work again
-	if current and current.job ~= Professions.EAT and not current.blocked and duty(current.profession) and (current.profession == own or player:GetAttribute("Carrying")) then
+	if current and owner["Done_" .. current.job.id] and not current.blocked and duty(current.profession) and (current.profession == own or player:GetAttribute("Carrying")) then
 		local same = consider(current.profession, current.job, from)
 		if same then
 			return same
@@ -176,7 +199,9 @@ local function choose(): Goal?
 	end
 	for _, job in Professions.TASKS[own] or {} do
 		local done, target = progress(job)
-		local why = if job.id == "Explore" and shut() then "The south gate opens in the morning" else job.blocked
+		local why = if job.id == "Explore" and shut() then "The south gate opens in the morning"
+			elseif job.frost and ((workspace:GetAttribute("Frost") or 0) :: number) >= 2 then job.frost
+			else job.blocked
 		if done < target and why ~= "" then
 			return { profession = own, job = job, step = 0, text = why, target = nil, blocked = true }
 		end
@@ -225,6 +250,7 @@ others.LayoutOrder = 5
 others.Parent = board
 Paper.list(others, 3)
 local food = ordered(Paper.text(board, 13, Paper.FADED), 6)
+local cold = ordered(Paper.text(board, 13, Paper.MARK), 7)
 
 local function empty(frame: Instance)
 	for _, child in frame:GetChildren() do
@@ -250,6 +276,18 @@ local function writeFood()
 		else Paper.FADED
 end
 
+local CHILLED = {
+	"Cold. A roof helps, the fire helps more.",
+	"Very cold: you are slow, and wounds no longer heal.",
+	"Freezing: the cold is killing you.",
+}
+local function writeCold()
+	local text = CHILLED[Cold.level(player)]
+	cold.Visible = text ~= nil
+	cold.Text = if player:GetAttribute("Shelter") == "Fire" then "The fire is warming you" else text or ""
+	cold.TextColor3 = if player:GetAttribute("Shelter") == "Fire" then Paper.DONE else Paper.MARK
+end
+
 local shownStep = ""
 local function write()
 	local own = player:GetAttribute("Profession") :: string?
@@ -258,11 +296,12 @@ local function write()
 		return
 	end
 	writeFood()
+	writeCold()
 	local goal = current
 	empty(steps)
 	empty(others)
-	count.Visible = goal ~= nil
-	bar.Visible = goal ~= nil
+	count.Visible = goal ~= nil and goal.job ~= Professions.WARM
+	bar.Visible = count.Visible
 	if goal then
 		role.Text = if goal.profession == own then own else `{own}, helping as {goal.profession}`
 		title.Text = goal.job.text
@@ -514,12 +553,6 @@ local known: { [string]: number } = {}
 for attribute, value in work:GetAttributes() do
 	known[attribute] = value :: number
 end
-local owner: { [string]: { string } } = {}
-for profession, list in Professions.TASKS do
-	for _, job in list do
-		owner["Done_" .. job.id] = { profession, job.text }
-	end
-end
 
 ---------------------------------------------------------------- keeping up
 
@@ -537,7 +570,11 @@ local function update()
 end
 
 work.AttributeChanged:Connect(function(attribute)
-	local value = (work:GetAttribute(attribute) or 0) :: number
+	local value = work:GetAttribute(attribute) or 0
+	if typeof(value) ~= "number" then
+		update()
+		return
+	end
 	local gained = value - (known[attribute] or 0)
 	known[attribute] = value
 	local mine = os.clock() - acted < 1.5
@@ -585,6 +622,37 @@ player:GetAttributeChangedSignal("Hunger"):Connect(function()
 		announce("You starved", "Three dawns without a meal.")
 	end
 end)
+
+local felt = 0
+player:GetAttributeChangedSignal("Cold"):Connect(function()
+	local level = Cold.level(player)
+	if player:GetAttribute("Cold") == "Frozen" then
+		announce("You froze", "No fire, and no roof.")
+	elseif level > felt and level == 2 then
+		announce("You are very cold", "You move slowly. Get to the fire.")
+	elseif level > felt and level == 3 then
+		announce("You are freezing", "Find a fire now, or die out here.")
+	end
+	felt = level
+end)
+work:GetAttributeChangedSignal("FireLit"):Connect(function()
+	if not work:GetAttribute("FireLit") and Cold.isNight(Daylight.hour()) and workspace:GetAttribute("MazePhase") ~= "Fallen" then
+		announce("The fire went out", "The wood did not last the night.")
+	end
+end)
+workspace:GetAttributeChangedSignal("Frost"):Connect(function()
+	local frost = workspace:GetAttribute("Frost")
+	if frost == 1 then
+		announce("Frost", "Half of the Gardens died in the night.")
+	elseif frost == 2 then
+		announce("The frost took the rest", "No crops and no berries. What is stored is all there is.")
+	end
+end)
+local function warnOfCold()
+	if player:GetAttribute("Condition") and player:GetAttribute("Condition") ~= "Dead" and not work:GetAttribute("FireLit") then
+		announce("The night is cold", if ((work:GetAttribute("Stock_Fuel") or 0) :: number) > 0 then "The night fire is not lit." else "There is no wood for the night fire.")
+	end
+end
 local function remindToEat()
 	local condition = player:GetAttribute("Condition")
 	if condition == nil or condition == "Dead" or player:GetAttribute("Ate") then
@@ -616,9 +684,12 @@ local function onPhase()
 	elseif phase == "Warning" then
 		announce("The maze is closing", "Runners, back to the Glade before the gate shuts.")
 		remindToEat()
+	elseif phase == "Closed" then
+		warnOfCold()
 	elseif phase == "Nightfall" then
 		announce("Night is falling", "Everybody back to the Glade. This time the gate stays open.")
 		remindToEat()
+		warnOfCold()
 	elseif phase == "Invasion" then
 		announce("The other gates are opening", "Stay together until dawn.")
 	elseif phase == "Escape" then

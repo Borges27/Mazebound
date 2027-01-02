@@ -950,7 +950,17 @@ pen(146, 98, 66, 48)
 pen(146, 160, 66, 58)
 
 local council = group("Council", glade)
-part(council, "FirePit", V(1, 9, 9), CFrame.new(-62, 0.5, 40) * CFrame.Angles(0, 0, math.pi / 2), Enum.Material.Cobblestone, Color3.fromRGB(80, 76, 72)).Shape = Enum.PartType.Cylinder
+-- ash and charcoal in a ring of stones that were carried here one by one
+part(council, "FirePit", V(0.5, 6.4, 6.4), CFrame.new(-62, 0.05, 40) * CFrame.Angles(0, 0, math.pi / 2), Enum.Material.Slate, Color3.fromRGB(46, 43, 41)).Shape = Enum.PartType.Cylinder
+local stones = Random.new(40)
+for i = 1, 13 do
+	local size = V(stones:NextNumber(1.5, 2.2), stones:NextNumber(1, 1.6), stones:NextNumber(1.2, 1.8))
+	local stone = part(council, "Stone", size, CFrame.new(-62, size.Y * 0.28, 40) * CFrame.Angles(0, (i + stones:NextNumber(-0.15, 0.15)) * 2 * math.pi / 13, 0) * CFrame.new(0, 0, -3.7 + stones:NextNumber(-0.2, 0.25)) * CFrame.Angles(stones:NextNumber(-0.25, 0.25), stones:NextNumber(-0.4, 0.4), stones:NextNumber(-0.25, 0.25)), Enum.Material.Rock, Color3.fromRGB(84, 80, 76):Lerp(Color3.fromRGB(44, 41, 39), stones:NextNumber(0, 0.7)))
+	local round = Instance.new("SpecialMesh")
+	round.MeshType = Enum.MeshType.Sphere
+	round.Scale = V(1.15, 1.15, 1.15)
+	round.Parent = stone
+end
 for i = 0, 6 do
 	local at = CFrame.new(-62, 0, 40) * CFrame.Angles(0, math.rad(i * 45 + rng:NextNumber(-6, 6)), 0) * CFrame.new(0, 1, -15)
 	part(council, "Log", V(rng:NextNumber(7, 10), 2, 2), at, Enum.Material.Wood, shade(BROWN, 0.3)).Shape = Enum.PartType.Cylinder

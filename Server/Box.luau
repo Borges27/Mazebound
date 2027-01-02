@@ -159,12 +159,7 @@ local function leaveLater()
 end
 
 local function supply()
-	local living = 0
-	for _, player in Players:GetPlayers() do
-		if PlayerCondition.living(player) then
-			living += 1
-		end
-	end
+	local living = PlayerCondition.count()
 	local work = ReplicatedStorage:WaitForChild("Work")
 	for thing, amount in { Ingredients = math.ceil(living / EATERS), Metal = METAL, Fabric = FABRIC } do
 		local name = "Stock_" .. thing

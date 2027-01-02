@@ -9,6 +9,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
+local Cold = require(ReplicatedStorage.Shared.Cold)
 local Hunger = require(ReplicatedStorage.Shared.Hunger)
 
 export type Condition = "Healthy" | "Injured" | "Infected" | "Dead"
@@ -31,9 +32,9 @@ local function humanoidOf(player: Player): Humanoid?
 	return character and character:FindFirstChildOfClass("Humanoid")
 end
 
--- how fast the player walks, from everything that slows them
+-- how fast the player walks, and whether wounds heal by themselves, from everything that weighs on them
 function PlayerCondition.pace(player: Player)
-	local speed = Hunger.move(player)
+	local speed = Hunger.move(player) * Cold.move(player)
 	if player:GetAttribute("Condition") == "Injured" then
 		speed *= INJURED_SPEED
 	end
@@ -45,6 +46,11 @@ function PlayerCondition.pace(player: Player)
 	local humanoid = humanoidOf(player)
 	if humanoid then
 		humanoid.WalkSpeed = StarterPlayer.CharacterWalkSpeed * speed
+	end
+	-- Roblox's own script, which gives health back little by little
+	local recovery = player.Character and player.Character:FindFirstChild("Health")
+	if recovery and recovery:IsA("Script") then
+		recovery.Enabled = Hunger.level(player) == 0 and Cold.level(player) < 2
 	end
 end
 
@@ -69,6 +75,17 @@ end
 function PlayerCondition.living(player: Player): boolean
 	local condition = player:GetAttribute("Condition")
 	return condition ~= nil and condition ~= "Dead" and not player:GetAttribute("Escaped")
+end
+
+-- how many are alive, which is what food and firewood are counted by
+function PlayerCondition.count(): number
+	local living = 0
+	for _, player in Players:GetPlayers() do
+		if PlayerCondition.living(player) then
+			living += 1
+		end
+	end
+	return living
 end
 
 -- as somebody who has not arrived yet, for a new session

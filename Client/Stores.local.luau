@@ -5,6 +5,7 @@ local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
+local Daylight = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Daylight"))
 local Props = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Props"))
 
 local work = ReplicatedStorage:WaitForChild("Work")
@@ -100,6 +101,19 @@ store("Stock_Firewood", function()
 	local base = settle(hearth().WorldCFrame, CFrame.new(-2.6, 0, -3.2) * CFrame.Angles(0, math.pi / 2, 0))
 	return { prop = "Stick", spots = pile(base, 0.48, { 5, 4, 3 }), sound = WOODEN, part = WOODEN_HIT, volume = 0.4 }
 end)
+-- two and two, crossed, in the ring of stones
+store("Stock_Fuel", function()
+	local pit = part("Council", "FirePit")
+	local spots = {}
+	for i = 0, 9 do
+		local row = i // 2
+		table.insert(spots, CFrame.new(pit.Position)
+			* CFrame.Angles(0, row * math.pi / 2 + math.sin(i * 7) * 0.16, 0)
+			* CFrame.new(0, 0.45 + row * 0.44, (i % 2 - 0.5) * 1.5)
+			* CFrame.Angles(0, math.pi / 2, 0) * CFrame.Angles(i * 2.1, 0, 0))
+	end
+	return { prop = "Stick", spots = spots, sound = WOODEN, part = WOODEN_HIT, volume = 0.5 }
+end)
 store("Stock_Ingredients", function()
 	local sacks = part("Kitchen", "Sacks")
 	local spots = {}
@@ -189,7 +203,7 @@ task.spawn(function()
 
 	local function update()
 		local lit = ((work:GetAttribute("Stock_Firewood") or 0) :: number) > 0
-		fire.Enabled = lit
+		fire.Enabled = lit and not Daylight.isDark(Daylight.hour()) -- banked for the night: embers under the ash, and no warmth
 		steam.Enabled = lit
 		light.Enabled = lit
 		if lit and not boil.IsPlaying then
@@ -200,8 +214,89 @@ task.spawn(function()
 	end
 	work:GetAttributeChangedSignal("Stock_Firewood"):Connect(update)
 	update()
+	local wasDark = false
 	while true do
-		light.Brightness = 0.8 + 0.3 * math.noise(os.clock() * 5)
+		local dark = Daylight.isDark(Daylight.hour())
+		if dark ~= wasDark then
+			wasDark = dark
+			update()
+		end
+		light.Brightness = (0.8 + 0.3 * math.noise(os.clock() * 5)) * (if dark then 0.4 else 1)
+		task.wait(0.05)
+	end
+end)
+
+---------------------------------------------------------------- the night fire
+
+task.spawn(function()
+	local pit = part("Council", "FirePit")
+	local heart = Instance.new("Attachment")
+	heart.WorldPosition = pit.Position + Vector3.new(0, 0.9, 0)
+	heart.Parent = workspace.Terrain
+	local fire = Instance.new("Fire")
+	fire.Size = 8
+	fire.Heat = 10
+	fire.Color = Color3.fromRGB(240, 138, 56)
+	fire.SecondaryColor = Color3.fromRGB(150, 62, 26)
+	fire.Enabled = false
+	fire.Parent = heart
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 150, 74)
+	light.Range = 46
+	light.Shadows = true
+	light.Brightness = 0
+	light.Parent = heart
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparks.Color = ColorSequence.new(Color3.fromRGB(255, 190, 110), Color3.fromRGB(255, 96, 30))
+	sparks.LightEmission = 1
+	sparks.Size = NumberSequence.new(0.14, 0.03)
+	sparks.Lifetime = NumberRange.new(1, 2.4)
+	sparks.Rate = 5
+	sparks.Speed = NumberRange.new(4, 8)
+	sparks.SpreadAngle = Vector2.new(22, 22)
+	sparks.Acceleration = Vector3.new(0.8, 1, 0)
+	sparks.Drag = 0.6
+	sparks.Enabled = false
+	sparks.Parent = heart
+	local smoke = Instance.new("ParticleEmitter")
+	smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	smoke.Color = ColorSequence.new(Color3.fromRGB(110, 104, 98))
+	smoke.LightInfluence = 1
+	smoke.Size = NumberSequence.new(1.5, 7)
+	smoke.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.2, 0.86), NumberSequenceKeypoint.new(1, 1) })
+	smoke.Lifetime = NumberRange.new(4, 7)
+	smoke.Rate = 4
+	smoke.Speed = NumberRange.new(4, 6)
+	smoke.SpreadAngle = Vector2.new(6, 6)
+	smoke.Acceleration = Vector3.new(0.5, 0.2, 0)
+	smoke.RotSpeed = NumberRange.new(-20, 20)
+	smoke.Enabled = false
+	smoke.Parent = heart
+	local crackle = Instance.new("Sound")
+	crackle.SoundId = "rbxassetid://121442216641422"
+	crackle.Looped = true
+	crackle.Volume = 0.7
+	crackle.RollOffMinDistance = 8
+	crackle.RollOffMaxDistance = 90
+	crackle.Parent = heart
+	local glow = 0 -- it catches slowly, and the embers die slowly
+	while true do
+		local lit = work:GetAttribute("FireLit") == true
+		if lit ~= fire.Enabled then
+			fire.Enabled, sparks.Enabled = lit, lit
+			smoke.Enabled = true
+			if lit then
+				crackle:Play()
+			else
+				crackle:Stop()
+				task.delay(8, function() -- a dead fire smokes for a while
+					smoke.Enabled = fire.Enabled
+				end)
+			end
+		end
+		glow += ((if lit then 1 else 0) - glow) * (if lit then 0.03 else 0.012)
+		light.Brightness = glow * (2 + 0.7 * math.noise(os.clock() * 4))
 		task.wait(0.05)
 	end
 end)
