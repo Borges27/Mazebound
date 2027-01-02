@@ -578,23 +578,26 @@ Characteristics:
 
 #### The Arena
 
-The arena is the one open area of the maze, in the north-east, and it never moves. It has a heavy wall that slides up and down like the others, worked by two cranks that stand apart from each other. The wall only drops when both cranks are turned at the same time.
+The arena is the one open area of the maze, in the north-east, and it never moves. In it there is a passage, open at both ends, between two heavy walls that close on each other. They are worked by two cranks that stand apart, outside the passage, and only close while both cranks are turned at the same time. Afterwards they open again.
+
+The cranks work by day only. From sunset to dawn they are locked, because the same machinery is moving the walls of the maze. The key is won by day: whoever is shut out at night only has to survive until morning.
 
 #### The Snares
 
 - A snare is a steel cable anchored to the ground. It costs 2 metal and 1 fabric, and only Builders, or whoever covers them, can make one.
-- The fight needs two, so the community should prepare three: one is a spare.
+- Each attempt needs one, so the community should prepare two: one is a spare.
 - Each person carries one snare and cannot sprint with it. Snares are best taken to the arena the day before the fight. They stay there, even when the maze changes.
 - Each snare works once.
 
 #### The Confrontation
 
 1. **Find.** The clues tell which sector it is in (section 10).
-2. **Prepare.** Builders make the snares and Runners set them in the arena.
-3. **Lure.** One Runner lets the Alpha see them and runs to the arena.
-4. **Hold.** The Alpha steps on a snare and is held for a few seconds.
-5. **Crush.** Two players turn the cranks together and the wall falls on it.
-6. **Again.** After the first blow it is faster and climbs the walls. The second blow defeats it.
+2. **Prepare.** Builders make the snares and Runners set them in the passage of the arena.
+3. **Lure.** One Runner lets the Alpha see them and runs to the arena, through the passage and out of the other end.
+4. **Hold.** The Alpha follows, steps on a snare and is held between the two walls for a few seconds.
+5. **Crush.** Two players turn the cranks together and the walls close on it. Once is enough to kill it.
+
+If the walls do not close in time, the Alpha breaks free and that snare is spent. The group can lure it onto another one.
 
 | Players in the arena | A snare holds it for |
 |---|---:|
@@ -604,7 +607,7 @@ The arena is the one open area of the maze, in the north-east, and it never move
 
 - Two players are enough: while the Alpha is held, the one who lured it turns the second crank.
 - It does not require every Runner. Others can look for antidotes or keep the way back open.
-- The fight fails when nobody is left in the arena able to fight, or when everyone leaves. The Alpha then moves to another of its three sectors. Used snares are lost, but unused ones stay, and a blow already landed still counts in the next attempt.
+- The fight fails when nobody is left in the arena able to fight, when everyone leaves, or when the sun sets. The Alpha then moves to another of its three sectors. Used snares are lost, but unused ones stay.
 
 All numbers are initial values. In a simulation of the layouts, walking from the south gate to the arena took about 2:15 to 2:30 each way, out of a 6-minute day.
 
@@ -812,7 +815,7 @@ It happens during The Days. Each step depends on what players do, never on the d
 |---|---|
 | Footprints | Which way it went |
 | Marks high on the walls | It is larger than the others, and it climbs |
-| Body of an earlier Glader, with a drawing | Where the arena is and how its wall works |
+| Body of an earlier Glader, with a drawing | Where the arena is and how its walls work |
 | Torn piece of metal | It carries a machine on its body |
 
 - While the Alpha has not been located, there are three new clues every day, and one of them is always in a sector near the south gate (south, south-east or south-west). Players may miss them, but no day is empty because of bad luck.
@@ -824,10 +827,12 @@ It happens during The Days. Each step depends on what players do, never on the d
 **4. The Alpha Griever.** The community prepares and confronts it (section 7).
 
 **5. The Key.** The Alpha leaves a strange device behind.
-- Players are not told what it is. It has an unusual shape, and the lock of the exit has a socket of the same shape. Runners who find the exit sketch it, and the use of the device is discovered when the device and the sketch are both in the Map Room.
+- Players are not told what it is. It has an unusual shape and a number engraved on it: 7, the sector of the exit.
+- The same numbers are painted on the walls of each sector and written on the map in the Map Room (section 19.5), so players work out by themselves where to look. The lock of the exit has a socket of the same shape.
+- There is one Alpha, one key and one exit, not one for each sector.
 - If the carrier dies, the device stays with the body. If it is still in the maze when the maze changes, a new clue leads to it.
 
-**6. The decision.** When the use of the key is known, the Leader chooses to use it that day or the next one, so the community can prepare. If the Leader does not decide, Runners can use it without an order from the following morning on.
+**6. The decision.** Once the device is in the Map Room, the Leader chooses to use it that day or the next one, so the community can prepare. If the Leader does not decide, Runners can use it without an order from the following morning on.
 
 **7. The exit.** Runners take the key to the exit. It does not open at once: it starts an old mechanism that needs the whole night to open the door, so nobody can leave before dawn. The same mechanism unlocks the gates of the Glade and wakes the Grievers. That day ends with The Nightfall.
 
@@ -948,7 +953,8 @@ The following points still need to be discussed and finalized.
 - [ ] Tested values for food, firewood and hunger.
 - [ ] Tested number of clues per day, and how many are needed to locate the Alpha.
 - [ ] Whether a persistent world, kept between sessions, is worth adding later. The game is built around separate sessions for now.
-- [ ] Tested values for the Alpha fight: how long snares hold, how long the cranks take and how dangerous its attacks are.
+- [ ] Tested values for the Alpha fight: how long snares hold, how long the cranks take, how dangerous its attacks are and whether one blow makes it too short.
+- [ ] Whether whoever carries the Maze Key can sprint.
 - [ ] Tested values for sprint speed and stamina.
 - [ ] Revival Kit mechanics and success probability.
 - [ ] Whether the body can be recovered in every death scenario.
@@ -1222,6 +1228,7 @@ A shift never erases the map. Players keep what they know, and have to go back t
 - The maze has 27 by 27 cells. The Glade takes the middle 9 by 9, and each sector is another 9 by 9.
 - Each sector has 8 predefined configurations. Every one of them reaches all the cells of the sector and uses the same number of walls.
 - Two neighboring sectors meet at 3 fixed connection points, of which 2 are always open.
+- The sectors are numbered clockwise from the north-west: 1 north-west, 2 north, 3 north-east, 4 east, 5 south-east, 6 south, 7 south-west, 8 west. The arena is in sector 3 and the exit in sector 7.
 - The gates, the exit and the Alpha's arena never move.
 - Each session has one seed. The first layout and every shift follow from it. The server owns the layout, so all players have the same one.
 
@@ -1263,7 +1270,7 @@ Every living player needs **one meal per day**. Needs follow the number of livin
 
 While it comes, the Box brings about half of the ingredients of the day. Farmers and Cooks have to produce the rest, and anything above that can be stored.
 
-Every morning the Box also brings 2 metal and 1 fabric, enough for one snare a day, so three are possible on the third morning. Using them for housing delays the fight. There is always metal and fabric left in the maze for the snares still missing, so the story is never blocked when the Box stops.
+Every morning the Box also brings 2 metal and 1 fabric, enough for one snare a day, so the two for the fight are possible on the second morning. Using them for housing delays the fight. There is always metal and fabric left in the maze for the snares still missing, so the story is never blocked when the Box stops.
 
 ### 20.3 Hunger
 
