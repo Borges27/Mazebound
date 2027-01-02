@@ -11,6 +11,7 @@ local Cold = require(ReplicatedStorage.Shared.Cold)
 local Daylight = require(ReplicatedStorage.Shared.Daylight)
 local Hunger = require(ReplicatedStorage.Shared.Hunger)
 local Carrying = require(script.Parent.Carrying)
+local Clues = require(script.Parent.Clues)
 local Maze = require(script.Parent.Maze)
 local Meals = require(script.Parent.Meals)
 local PlayerCondition = require(script.Parent.PlayerCondition)
@@ -724,6 +725,8 @@ type Sketch = { x: number, z: number, night: number, walls: { Line } }
 type Square = { sketch: Sketch, frame: Frame, mark: TextLabel }
 
 local DARK_INK, RED_INK = Color3.fromRGB(52, 38, 26), Color3.fromRGB(150, 52, 34)
+local CLUE_INK = Color3.fromRGB(28, 58, 92) -- blue: red is for what the night moved
+local CLUE_WORDS = { Prints = "tracks", Claws = "claws", Body = "drawing", Metal = "metal" }
 -- how each kind of square looks. What is not explored yet stays blank
 local KINDS = {
 	Current = { line = DARK_INK, faint = 0, wash = Color3.fromRGB(226, 208, 168), veil = 0.35, mark = "" }, -- seen since the last shift
@@ -780,6 +783,7 @@ local function mapping()
 	paper.Parent = workspace
 
 	local across = SECTIONS * 2 + 1
+	local sheet = paper.Size.X * face.PixelsPerStud -- pixels
 	local function box(parent: Instance, position: UDim2, size: UDim2, color: Color3, transparency: number): Frame
 		local frame = Instance.new("Frame")
 		frame.Position, frame.Size = position, size
@@ -833,10 +837,74 @@ local function mapping()
 		paint(drawn[key])
 	end
 
+	local function onSheet(position: Vector3): Vector2
+		local wide = Maze.CELLS * Maze.CELL
+		return Vector2.new(0.5 + 0.94 * position.X / wide, 0.5 + 0.94 * position.Z / wide) * sheet
+	end
+	-- from where a clue was, by hand, to the edge of the sheet: what the others have to cross
+	local traced: { Instance } = {}
+	local function trace(clue: Clues.Clue)
+		local from = onSheet(clue.position)
+		local way = Vector2.new(clue.toward.X, clue.toward.Z)
+		local long = math.huge
+		for _, axis in { "X", "Y" } do
+			local speed = (way :: any)[axis]
+			if speed ~= 0 then
+				long = math.min(long, ((if speed > 0 then 0.97 else 0.03) * sheet - (from :: any)[axis]) / speed)
+			end
+		end
+		local last = from
+		local pieces = math.ceil(long / 90)
+		for piece = 1, pieces do
+			local shaky = if piece == pieces then 0 else 2.5
+			local to = from + way * long * piece / pieces + Vector2.new(-way.Y, way.X) * (math.random() * 2 - 1) * shaky
+			local step = to - last
+			local line = box(face, UDim2.fromOffset((last.X + to.X) / 2, (last.Y + to.Y) / 2), UDim2.fromOffset(step.Magnitude + 2, 4), CLUE_INK, 0.12)
+			line.AnchorPoint = Vector2.new(0.5, 0.5)
+			line.Rotation = math.deg(math.atan2(step.Y, step.X))
+			line.ZIndex = 4
+			table.insert(traced, line)
+			last = to
+		end
+		local dot = box(face, UDim2.fromOffset(from.X, from.Y), UDim2.fromOffset(13, 13), CLUE_INK, 0)
+		dot.AnchorPoint = Vector2.new(0.5, 0.5)
+		dot.ZIndex = 4
+		Instance.new("UICorner", dot).CornerRadius = UDim.new(1, 0)
+		local below = if way.Y < 0 and from.Y < 0.92 * sheet then 6 else -26 -- on the side the line does not go
+		local word = write(face, CLUE_WORDS[clue.kind], UDim2.fromOffset(from.X - 50, from.Y + below), UDim2.fromOffset(100, 20), 18, CLUE_INK)
+		word.ZIndex = 4
+		table.insert(traced, dot)
+		table.insert(traced, word)
+		if clue.kind == "Body" then -- the drawing also says where its walls are
+			local arena = Maze.ARENA
+			local at = onSheet(Vector3.new(Maze.center((arena.x0 + arena.x1) / 2), 0, Maze.center((arena.z0 + arena.z1) / 2)))
+			for _, side in { -1, 1 } do
+				local wall = box(face, UDim2.fromOffset(at.X + side * 13, at.Y), UDim2.fromOffset(8, 46), CLUE_INK, 0.1)
+				wall.AnchorPoint = Vector2.new(0.5, 0.5)
+				wall.Rotation = side * 2
+				wall.ZIndex = 4
+				table.insert(traced, wall)
+			end
+			local name = write(face, "two walls", UDim2.fromOffset(at.X - 50, at.Y + 24), UDim2.fromOffset(100, 20), 18, CLUE_INK)
+			name.ZIndex = 4
+			table.insert(traced, name)
+		end
+	end
+
 	-- the Glade in the middle of the sheet, and in it what the marks mean
 	local middle = 0.94 * (GLADE * 2 + 1) / across
 	local glade = box(face, UDim2.fromScale(0.5 - middle / 2, 0.5 - middle / 2), UDim2.fromScale(middle, middle), Color3.fromRGB(112, 120, 74), 0.6)
 	write(glade, "The Glade", UDim2.fromScale(0, 0.08), UDim2.fromScale(1, 0.16), 34, DARK_INK)
+	-- the number painted on the walls of each sector
+	for sector = 1, Maze.SECTORS do
+		local at = onSheet(Maze.middleOf(sector))
+		local number = write(face, tostring(sector), UDim2.fromOffset(at.X - 60, at.Y - 60), UDim2.fromOffset(120, 120), 92, DARK_INK)
+		number.TextTransparency = 0.72
+		number.ZIndex = 2
+	end
+	local arrow = box(glade, UDim2.new(0.07, 0, 0.84, 11), UDim2.fromOffset(26, 4), CLUE_INK, 0)
+	arrow.Name = "ClueKey"
+	write(glade, "Where the clues point", UDim2.new(0.07, 36, 0.84, 0), UDim2.new(0.9, -36, 0, 26), 17, DARK_INK).TextXAlignment = Enum.TextXAlignment.Left
 	for row, entry in { { "Current", "As it stands now" }, { "Discovered", "Seen before, not checked" }, { "Changed", "Moved in the night" } } do
 		local look = KINDS[entry[1]]
 		local y = 0.18 + row * 0.16
@@ -857,7 +925,7 @@ local function mapping()
 	offer(onTop(desk), {
 		profession = "Runner", action = "Draw your sketches", work = "Draw", object = "Map of the maze", hold = 4,
 		ready = function(player)
-			return not player or next(sketches[player] or {}) ~= nil
+			return not player or next(sketches[player] or {}) ~= nil or ((player:GetAttribute("Clues") or 0) :: number) > 0
 		end,
 		done = function(player)
 			for key, sketch in sketches[player] do
@@ -869,6 +937,9 @@ local function mapping()
 			end
 			sketches[player] = {}
 			count(player)
+			for _, clue in Clues.hand(player) do
+				trace(clue)
+			end
 		end,
 	}):SetAttribute("NeedsSketches", true)
 
@@ -899,6 +970,10 @@ local function mapping()
 			square.frame:Destroy()
 		end
 		drawn, explored = {}, {}
+		for _, mark in traced do
+			mark:Destroy()
+		end
+		table.clear(traced)
 		for player in sketches do
 			forget(player)
 		end
@@ -983,6 +1058,7 @@ nightFire()
 hauling()
 building()
 infirmary()
+Clues.start(offer, refresh)
 Players.PlayerAdded:Connect(onPlayer)
 for _, player in Players:GetPlayers() do
 	task.spawn(onPlayer, player)

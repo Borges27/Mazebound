@@ -28,7 +28,8 @@ local function show(prompt: ProximityPrompt)
 	local profession = prompt:GetAttribute("Profession") :: string?
 	local speed = if profession then player:GetAttribute("Duty_" .. profession) :: number? else 1
 	local own = player.Character ~= nil and prompt:IsDescendantOf(player.Character)
-	local sketches = not prompt:GetAttribute("NeedsSketches") or ((player:GetAttribute("Sketches") or 0) :: number) > 0
+	local sketches = not prompt:GetAttribute("NeedsSketches")
+		or ((player:GetAttribute("Sketches") or 0) :: number) + ((player:GetAttribute("Clues") or 0) :: number) > 0
 	local meal = prompt:GetAttribute("Meal") :: string?
 	local usable = speed ~= nil
 		and own == (prompt:GetAttribute("Own") == true)
@@ -276,7 +277,7 @@ CollectionService:GetInstanceAddedSignal(TAG):Connect(onPrompt)
 for _, prompt in CollectionService:GetTagged(TAG) do
 	onPrompt(prompt)
 end
-for _, attribute in { "Carrying", "Profession", "Sketches", "Hunger", "Served", "Ate", "Ration", "Duty_Runner", "Duty_Medic", "Duty_Builder", "Duty_Farmer", "Duty_Cook", "Duty_Maintainer" } do
+for _, attribute in { "Carrying", "Profession", "Sketches", "Clues", "Hunger", "Served", "Ate", "Ration", "Duty_Runner", "Duty_Medic", "Duty_Builder", "Duty_Farmer", "Duty_Cook", "Duty_Maintainer" } do
 	player:GetAttributeChangedSignal(attribute):Connect(update)
 end
 player.CharacterAdded:Connect(update)

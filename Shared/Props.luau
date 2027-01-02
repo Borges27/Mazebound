@@ -46,6 +46,8 @@ local ITEMS: { [string]: Item } = {
 	Trunk = { mesh = "Log", scale = v3(1, 0.92, 0.92) },
 	Bunch = {},
 	Bottle = {},
+	-- in the maze
+	Scrap = { scale = v3(1.5, 1.5, 1.5) },
 }
 Props.ITEMS = ITEMS
 

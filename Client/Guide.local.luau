@@ -90,6 +90,14 @@ local function consider(profession: string, job: Professions.Task, from: Vector3
 	local done, target = progress(job)
 	local carrying = player:GetAttribute("Carrying")
 	local sketches = (player:GetAttribute("Sketches") or 0) :: number
+	local clues = (player:GetAttribute("Clues") or 0) :: number
+	if job.id == "Explore" and clues > 0 and not carrying then
+		if math.max(math.abs(from.X), math.abs(from.Z)) < GLADE_EDGE then
+			return nil -- to the map with it, whatever else there is to do
+		elseif not shut() then
+			return { profession = profession, job = job, step = 1, text = "What you found belongs on the map. Bring it back before sunset", target = GATE }
+		end
+	end
 	if job.id == "Explore" then
 		if done >= target or carrying then
 			return nil
@@ -110,11 +118,11 @@ local function consider(profession: string, job: Professions.Task, from: Vector3
 		end
 		return {
 			profession = profession, job = job, step = 1,
-			text = if inside then "Go through the south gate into the maze" else "Every new part you cross is sketched. Do not get caught",
+			text = if inside then "Go through the south gate into the maze" else "Every new part you cross is sketched. Look for anything strange",
 			target = if inside then GATE else nil,
 		}
 	end
-	if done >= target and not carrying then -- what is in the hands still has a place to go
+	if done >= target and not carrying and not (job.id == "Draw" and clues > 0) then -- what is in the hands still has a place to go
 		return nil
 	end
 	for i = #job.steps, 1, -1 do

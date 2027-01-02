@@ -309,8 +309,53 @@ def bunch():
     return p
 
 
+def scrap():
+    """A plate torn off the Alpha: bent, one edge ripped, with a piece of its frame and the hose that fed it."""
+    p = Prop("Scrap", 1.0, 31)
+    across, along = 9, 12
+    def sheet(u, v, side):
+        x, z = (u - .5) * 1.9 * (1 - .22 * v), (v - .5) * 3.1
+        torn = p_edge[min(along, int(v * along + .5))]
+        if u > .99:
+            x += torn
+        y = .25 + .55 * max(0, v - .55) ** 1.5 * 2.2 + .3 * (u - .5) ** 2 - .35 * max(0, u - .8) * (1 - v)
+        y += .06 * math.sin(7 * u + 5 * v)
+        return Vector((x, y + side * .035, z))
+    p_edge = [(p.rng.random() - .5) * .62 - .05 for _ in range(along + 1)]
+    verts, g, w = [], [], []
+    for side in (1, -1):
+        for j in range(along + 1):
+            for i in range(across + 1):
+                q = sheet(i / across, j / along, side)
+                verts.append(q)
+                g.append((q.x, side * .1, q.z))
+                w.append(1.0 if i == across else .55 if i == 0 or j in (0, along) else .08)
+    n, size = across + 1, (across + 1) * (along + 1)
+    faces = []
+    for j in range(along):
+        for i in range(across):
+            a = j * n + i
+            faces += [[a, a + 1, a + n + 1, a + n], [size + a, size + a + n, size + a + n + 1, size + a + 1]]
+    rim = [i for i in range(n)] + [j * n + across for j in range(1, along + 1)] + [along * n + i for i in range(across - 1, -1, -1)] + [j * n for j in range(along - 1, 0, -1)]
+    for a, b in zip(rim, rim[1:] + rim[:1]):
+        faces.append([a, b, size + b, size + a])
+    p.add(verts, faces, "iron", g, w)
+    for k in range(6):  # rivets along the whole edge, one of them gone
+        if k != 3:
+            q = sheet(.07, .07 + k * .17, 1)
+            p.revolve([(0, .05), (.045, .042), (.07, .0), (.07, -.02), (0, -.02)][::-1], "blade", 10, at=move(*q), wear=[.5] * 5)
+    # the rib it was bolted to, snapped
+    p.sweep([(-.3, .36, -1.75, .1, .09), (-.27, .38, -.9, .12, .1), (-.2, .42, .2, .12, .1), (-.1, .6, .95, .1, .09), (-.02, .74, 1.2, .05, .03)], "blade", 8, power=6, wear=[.9, .1, .1, .4, 1])
+    p.sweep([(.35, .42, -1.1, .17, .17), (.35, .44, -.35, .17, .17)], "iron", 14, caps="blade", wear=[.5, .2])
+    p.sweep([(.35, .44, -.35, .085, .085), (.37, .47, .35, .085, .085), (.42, .5, .55, .03, .02)], "brass", 10, wear=[.3, .3, 1])
+    # the hose, pulled until it gave
+    p.sweep([(.35, .46, -1.1, .075, .075), (.38, .6, -1.5, .075, .075), (.62, .5, -1.85, .075, .075), (.98, .17, -1.8, .075, .075), (1.3, .08, -1.45, .075, .075), (1.42, .08, -.95, .07, .07), (1.3, .08, -.5, .085, .06)], "coal", 10, caps="brass")
+    return p
+
+
 ATLASES = {
     "Tools": [axe, saw, hammer, lambda: spoonish("Ladle", "spoonwood", .4, -1.6, .23, 1.0, .062, 6, .85), lambda: spoonish("Spoon", "spoonwood", .16, -.62, .1, 1.35, .036, 2, 1.0),
               pestle, mortar, charcoal, bandage, bowl, pot, bottle],
     "Goods": [vegetables, berries, herbs, bucket, firewood, stick, log, planks, bunch],
+    "Clues": [scrap],
 }

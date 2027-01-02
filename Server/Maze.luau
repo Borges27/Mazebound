@@ -92,6 +92,14 @@ function Maze.sectorOf(x: number, z: number): number?
 	return nil
 end
 
+-- the middle of a sector, on the ground
+function Maze.middleOf(sector: number): Vector3
+	local function middle(i: number): number
+		return Maze.corner(i * Maze.SECTOR) + Maze.SECTOR * Maze.CELL / 2
+	end
+	return Vector3.new(middle(sectors[sector].x), 0, middle(sectors[sector].z))
+end
+
 local passages: { Passage } = {}
 local sides: { [number]: { Passage } } = {} -- of each cell
 local borders: { Border } = {}
@@ -269,6 +277,14 @@ function Maze.night(): number
 end
 function Maze.changedOn(sector: number): number
 	return changedOn[sector]
+end
+
+-- how many cells have to be walked today from the south gate to each one
+function Maze.fromGate(): (x: number, z: number) -> number?
+	local steps = flood(plan, cell(Maze.MIDDLE, Maze.GLADE_LAST + 1))
+	return function(x, z)
+		return steps[cell(x, z)]
+	end
 end
 
 -- whether a wall stands there; nil where there is never anything: in the open and outside the map

@@ -4,7 +4,9 @@
 |---|---|
 | `studio/blockout.luau` | builds the Glade, its doors and the maze in `workspace.Map`, and the ground of the Glade in Terrain |
 | `studio/box.luau` | builds the Box: the cage, its shaft and the hatch. Run it after `blockout.luau` |
+| `studio/clues.luau` | paints the numbers of the sectors on the walls, and builds the body of the earlier Glader in `ServerStorage.Clues`. Run it after `blockout.luau` |
 | `src/textures.py` | makes the wall, door, bark, timber and leaf textures |
+| `src/clues.py` | makes the marks that lead to the Alpha (`clue_*`) and the numbers of the sectors (`number_*`). Their ids are in `Server/Clues.luau`, `Client/Clues.local.luau` and `studio/clues.luau` |
 | `src/ivy.py`, `src/leaves.py` | render the ivy cards and the leaf sheet in Blender 4.4 |
 | `src/trees.py`, `src/homestead.py`, `src/buildings.py` | build the trees, the bush, the Homestead and the other buildings in Blender 4.4 |
 | `src/box.py` | builds the cage, the shaft, the hatch and the supplies of the Box in Blender 4.4 |

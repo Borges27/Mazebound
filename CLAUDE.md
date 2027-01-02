@@ -820,9 +820,12 @@ It happens during The Days. Each step depends on what players do, never on the d
 
 - While the Alpha has not been located, there are three new clues every day, and one of them is always in a sector near the south gate (south, south-east or south-west). Players may miss them, but no day is empty because of bad luck.
 - Whatever its kind, every clue also points towards the sector where the Alpha sleeps.
-- Clues are taken or sketched, and shown in the Map Room. They are never lost, even when the maze changes.
+- Clues are taken or sketched, and shown in the Map Room. They are never lost, even when the maze changes: if the Runner who has one dies or leaves before showing it, it is back where it was. Clues nobody found stay in the maze.
+- The one near the gate is 4 to 13 cells from it on foot, and the others up to 32. The drawing of the earlier Glader is found only once; it also marks the arena on the map.
 
 **3. Investigation.** Each clue draws a line of direction on the map in the Map Room. Three lines (initial value) cross in the sector of the Alpha, and it is the players who read it: the game does not announce it. They learn the sector, not the exact position. If the Alpha moves after a failed confrontation, one new clue is enough to find it again.
+
+`Server/Clues.luau` places the clues and `Server/GladeWork.server.luau` draws their lines. In a test of 60 sessions, the three lines of the first day crossed inside the right sector in 59. Still missing: the Alpha itself, and the new clue after it moves.
 
 **4. The Alpha Griever.** The community prepares and confronts it (section 7).
 
@@ -1234,7 +1237,7 @@ A shift never erases the map. Players keep what they know, and have to go back t
 
 During a shift the server selects the sectors, chooses configurations and connections, checks that every cell can still be reached, moves the walls and updates its plan. A sector stays as it is for the night if the creature is in it, or if one of its walls is still waiting for somebody to move.
 
-`Art/Map/studio/blockout.luau` builds the map from the same plan. After changing the size, the sectors or the configurations, run it again.
+`Art/Map/studio/blockout.luau` builds the map from the same plan, and `clues.luau`, beside it, paints the numbers of the sectors. After changing the size, the sectors or the configurations, run both again, in that order.
 
 ---
 
