@@ -14,6 +14,7 @@ local Daylight = require(Shared:WaitForChild("Daylight"))
 local Hunger = require(Shared:WaitForChild("Hunger"))
 local Paper = require(Shared:WaitForChild("Paper"))
 local Professions = require(Shared:WaitForChild("Professions"))
+local Ride = require(Shared:WaitForChild("Ride"))
 
 local ORDER = { "Medic", "Builder", "Farmer", "Cook", "Maintainer", "Runner" }
 local GLADE_EDGE = 245 -- from the middle to the walls
@@ -296,10 +297,11 @@ local function writeCold()
 	cold.TextColor3 = if player:GetAttribute("Shelter") == "Fire" then Paper.DONE else Paper.MARK
 end
 
+local arriving = false -- coming up with the Box, until this player has read who they are
 local shownStep = ""
 local function write()
 	local own = player:GetAttribute("Profession") :: string?
-	board.Visible = own ~= nil
+	board.Visible = own ~= nil and not arriving
 	if not own then
 		return
 	end
@@ -396,7 +398,7 @@ local function place()
 	local character = player.Character
 	local target = current and current.target
 	local position = if typeof(target) == "Vector3" then target elseif target then positionOf(target) else nil
-	if not camera or not character or not position then
+	if not camera or not character or not position or arriving then
 		marker.Visible = false
 		return
 	end
@@ -459,8 +461,8 @@ for _, label in { headline, under } do
 	stroke.Parent = label
 end
 
-local function fade(to: number, time: number)
-	for _, item in banner:GetDescendants() do
+local function fade(sheet: Frame, to: number, time: number)
+	for _, item in sheet:GetDescendants() do
 		local goal: { [string]: number }? = if item:IsA("TextLabel") then { TextTransparency = to }
 			elseif item:IsA("UIStroke") then { Transparency = 0.35 + 0.65 * to }
 			elseif item:IsA("Frame") then { BackgroundTransparency = to }
@@ -491,19 +493,19 @@ local function announce(head: string, text: string)
 	telling = true
 	task.spawn(function()
 		while #queue > 0 do
-			while player:GetAttribute("Underground") do -- not on the way up (Client/Box)
+			while arriving or player:GetAttribute("Underground") do -- not on the way up (Client/Box)
 				task.wait(0.25)
 			end
 			local said = table.remove(queue, 1) :: { string }
 			headline.Text, under.Text = said[1], said[2]
 			line.Size = UDim2.fromOffset(0, 2)
-			fade(1, 0)
+			fade(banner, 1, 0)
 			banner.Visible = true
-			fade(0, 0.35)
+			fade(banner, 0, 0.35)
 			TweenService:Create(line, TweenInfo.new(0.7, Enum.EasingStyle.Quint), { Size = UDim2.fromOffset(220, 2) }):Play()
 			ring(0.6, 0.8)
 			task.wait(4)
-			fade(1, 0.6)
+			fade(banner, 1, 0.6)
 			task.wait(0.7)
 			banner.Visible = false
 		end
@@ -562,6 +564,63 @@ for attribute, value in work:GetAttributes() do
 	known[attribute] = value :: number
 end
 
+---------------------------------------------------------------- who this player is, told when the Box is up
+
+local card = Instance.new("Frame")
+card.Name = "Role"
+card.AnchorPoint = Vector2.new(0.5, 0.5)
+card.Position = UDim2.fromScale(0.5, 0.23) -- over the head of the player
+card.Size = UDim2.fromOffset(820, 0)
+card.BackgroundTransparency = 1
+card.Visible = false
+card.Parent = gui
+local cardScale = Instance.new("UIScale")
+cardScale.Parent = card
+local band = Paper.sheet(card, 0)
+band.AnchorPoint = Vector2.new(0, 0.5)
+band.Size = UDim2.fromScale(1, 0)
+band.AutomaticSize = Enum.AutomaticSize.Y
+local worn = Instance.new("UIGradient") -- the daylight is behind it, and it has no edges
+worn.Transparency = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 1),
+	NumberSequenceKeypoint.new(0.28, 0.12),
+	NumberSequenceKeypoint.new(0.72, 0.12),
+	NumberSequenceKeypoint.new(1, 1),
+})
+worn.Parent = band
+Paper.pad(band, 120, 14)
+Paper.list(band, 6).HorizontalAlignment = Enum.HorizontalAlignment.Center
+local youAre = ordered(Paper.text(band, 22, Paper.INK), 1)
+youAre.Text = "You are a"
+local roleName = ordered(Paper.text(band, 92, Paper.INK, Enum.FontWeight.Bold), 2)
+local roleLine = Instance.new("Frame")
+roleLine.BackgroundColor3 = Paper.MARK
+roleLine.BorderSizePixel = 0
+roleLine.LayoutOrder = 3
+roleLine.Parent = band
+local purpose = ordered(Paper.text(band, 22, Paper.INK), 4)
+for _, label in { youAre, roleName, purpose } do
+	label.TextXAlignment = Enum.TextXAlignment.Center
+end
+
+local function tellRole()
+	local own = player:GetAttribute("Profession") :: string?
+	if not own then
+		return
+	end
+	roleName.Text, purpose.Text = own, Professions.PURPOSE[own]
+	roleLine.Size = UDim2.fromOffset(0, 3)
+	fade(card, 1, 0)
+	card.Visible = true
+	fade(card, 0, 0.6)
+	TweenService:Create(roleLine, TweenInfo.new(1.1, Enum.EasingStyle.Quint), { Size = UDim2.fromOffset(300, 3) }):Play()
+	ring(0.7, 0.6)
+	task.wait(5)
+	fade(card, 1, 0.8)
+	task.wait(0.9)
+	card.Visible = false
+end
+
 ---------------------------------------------------------------- keeping up
 
 local waiting = false
@@ -610,14 +669,6 @@ player.AttributeChanged:Connect(function(attribute)
 		update()
 	end
 end)
-player:GetAttributeChangedSignal("Profession"):Connect(function()
-	local own = player:GetAttribute("Profession") :: string?
-	current = nil
-	if own then
-		announce(`You are a {own}`, Professions.PURPOSE[own])
-	end
-end)
-
 player:GetAttributeChangedSignal("Hunger"):Connect(function()
 	local state = player:GetAttribute("Hunger")
 	if player:GetAttribute("Ate") then
@@ -711,9 +762,41 @@ local function onPhase()
 end
 workspace:GetAttributeChangedSignal("MazePhase"):Connect(onPhase)
 
+-- every ride ends with who the player is. Skipping it moves its start back, so this waits again for the new one
+local ending: thread? = nil
+local function onRide()
+	if ending then
+		task.cancel(ending)
+		ending = nil
+		card.Visible = false
+	end
+	local start = player:GetAttribute("BoxRide") :: number?
+	arriving = start ~= nil
+	update()
+	if not start then
+		return
+	end
+	ending = task.spawn(function()
+		task.wait(start + Ride.LENGTH - workspace:GetServerTimeNow())
+		while player:GetAttribute("Underground") do -- until the camera is behind them
+			task.wait()
+		end
+		tellRole()
+		arriving = false
+		ending = nil
+		update()
+	end)
+end
+player:GetAttributeChangedSignal("BoxRide"):Connect(onRide)
+player:GetAttributeChangedSignal("Profession"):Connect(function()
+	current = nil -- the old one's task is not theirs any more
+end)
+onRide()
+
 local function fit()
 	local camera = workspace.CurrentCamera
 	scale.Scale = if camera then math.clamp(camera.ViewportSize.Y / 720, 0.72, 1.15) else 1
+	cardScale.Scale = if camera then math.clamp(math.min(camera.ViewportSize.Y / 720, camera.ViewportSize.X / 860), 0.6, 1.4) else 1
 end
 workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 fit()
@@ -725,10 +808,6 @@ end
 player:GetAttributeChangedSignal("Underground"):Connect(hide)
 hide()
 
-local own = player:GetAttribute("Profession") :: string?
-if own then
-	announce(`You are a {own}`, Professions.PURPOSE[own])
-end
 while true do
 	update() -- the nearest place changes as the player walks
 	task.wait(0.5)
