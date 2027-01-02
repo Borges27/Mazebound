@@ -22,9 +22,10 @@ local INSIDE = 15 -- half the cage, and the swing of the gates
 
 -- in the order they fill up: first where there is most room, all with a way to either gate
 local PLACES: { Vector3 } = {}
-for _, z in { -2, 2.6, -6.4, 6.6 } do
+-- they lie there at first, 5 studs long with the feet to the south: each row lies in the gaps of the one before
+for _, row in { { -2, 0 }, { 2.4, 2.1 }, { -6.3, -1.5 }, { 5.85, 0 } } do
 	for _, x in { 0, -4.2, 4.2, -8.2, 8.2 } do
-		table.insert(PLACES, Vector3.new(x + z * 0.13, Ride.FLOOR, z + x * 0.06)) -- not in ranks
+		table.insert(PLACES, Vector3.new(x + row[2], Ride.FLOOR, row[1] + x * 0.06)) -- not in ranks
 	end
 end
 

@@ -261,6 +261,62 @@ local function shake(time: number): (Vector3, number)
 	return V(n(1, 9), n(2, 11), n(3, 8)) * rough + V(0, drop * 0.35, 0), rough * n(4, 7) * 3 + drop * 1.6
 end
 
+---------------------------------------------------------------- this player's body: out cold on the floor, and getting up (Art/Player/src/Player_Wake.py)
+
+local getUp = ReplicatedStorage:WaitForChild("BoxAnimations"):WaitForChild("Player_Wake") :: Animation
+local DRIFT = 0.12 -- seconds the animation may be off the ride
+local rising: AnimationTrack? = nil
+local risingBody: Model? = nil
+local moving = false
+
+local function keepTime(track: AnimationTrack, time: number)
+	if math.abs(track.TimePosition - time) > DRIFT then
+		track.TimePosition = time
+	end
+end
+
+-- time is of the ride, or nothing while it has not started. An Animator that the player owns shows this to everybody
+local function rise(character: Model, time: number?)
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+	if not animator then
+		return
+	end
+	if risingBody ~= character then
+		risingBody, moving = character, false
+		local track = animator:LoadAnimation(getUp)
+		track.Priority = Enum.AnimationPriority.Action2
+		track.Looped = false
+		track:Play(0, 1, 0)
+		rising = track
+	end
+	local track = rising :: AnimationTrack
+	if not time or track.Length == 0 or time >= track.Length then
+		return
+	end
+	if not moving then
+		moving = true
+		track:Play(0, 1, 1) -- again, so that the others start it at the same time
+		track.TimePosition = time
+	else
+		keepTime(track, time)
+	end
+end
+-- what comes from another player can arrive late, and would stay late
+local function othersRise(humanoid: Humanoid, time: number)
+	local animator = humanoid:FindFirstChildOfClass("Animator")
+	for _, track in if animator then animator:GetPlayingAnimationTracks() else {} do
+		if track.Animation and track.Animation.AnimationId == getUp.AnimationId and time < track.Length then
+			keepTime(track, time)
+		end
+	end
+end
+local function riseNoMore()
+	if rising and rising.IsPlaying then
+		rising:Stop(0.25)
+	end
+end
+
 ---------------------------------------------------------------- every frame
 
 local seen: number? = nil -- the session in which this player already woke in the cage
@@ -513,6 +569,9 @@ RunService:BindToRenderStep("Box", Enum.RenderPriority.Camera.Value - 2, functio
 		if aboard and root and humanoid and root.Anchored then
 			local foot = Ride.FLOOR + Ride.height(if started then now - started else 0)
 			root.CFrame = CFrame.new(root.Position.X, foot + humanoid.HipHeight + root.Size.Y / 2, root.Position.Z) * root.CFrame.Rotation
+			if started and other ~= player then
+				othersRise(humanoid, now - started)
+			end
 		end
 	end
 
@@ -521,12 +580,16 @@ RunService:BindToRenderStep("Box", Enum.RenderPriority.Camera.Value - 2, functio
 	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local mineTime = if mine then now - mine else nil
 	if mine and landed ~= mine and mineTime and mineTime >= Ride.LENGTH and character and root then
+		riseNoMore()
 		landed = mine -- this client has had the body below the ground, and now it is the one that moves it
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
 		if humanoid and root.Position.Y < Ride.FLOOR + humanoid.HipHeight + root.Size.Y / 2 then
 			root.CFrame += V(0, Ride.FLOOR + humanoid.HipHeight + root.Size.Y / 2 - root.Position.Y, 0)
 			root.AssemblyLinearVelocity = Vector3.zero
 		end
+	end
+	if character and root and root.Anchored and player:GetAttribute("BoxPlace") and (not mineTime or mineTime < Ride.LENGTH) then
+		rise(character, mineTime)
 	end
 	if root and drawn < 20 and game:IsLoaded() then -- the Box waits until this game really draws
 		drawn += 1

@@ -65,6 +65,16 @@ The jump and the fall go in Avatar Settings, like the walk. Roblox has no landin
 the two landings from the `Animation` objects in `ReplicatedStorage.LandingAnimations`. When the player keeps running,
 the landing is only a short dip. The poses are in `src/_air.py`; rebuild them like the others.
 
+## Waking in the Box
+
+| Animation | When | Length | Asset id |
+|---|---|---:|---|
+| `Player_Wake` | The first 13.4 s of the ride: out cold, a hand against the lights, sitting, one knee, up | 13.4 s | 109338276275234 |
+
+`Client/Box.local.luau` plays it from `ReplicatedStorage.BoxAnimations`, always at the second of the ride, so it fits what the
+player sees and everybody in the cage sees the same. The keys in `src/Player_Wake.py` are in seconds of the ride: when `LOOKS`
+in that script changes, change them too. Arms and legs are lifted by themselves where they would go into the floor.
+
 ## Work
 
 The tasks of the professions, as loops played while a prompt is held:

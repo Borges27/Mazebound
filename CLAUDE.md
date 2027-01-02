@@ -93,6 +93,7 @@ The Box is an iron cage in a deep concrete shaft, under a steel hatch in the mid
 | 21-25 | The hatch opens and the daylight comes in |
 | 25-27 | The cage rises into the Glade, its gates open and they can move, with no cut |
 
+- Everybody in the cage sees the others lying on the floor, coming to and getting up, at the same time as themselves.
 - This is seen through the player's own eyes on their first arrival of the session, and it can be skipped. On later arrivals the camera stays behind the player.
 - On the first morning everybody comes up together, once their games have loaded. Whoever joins later that morning comes up alone.
 - On the other mornings the whole Glade hears it coming and sees the hatch open. The supplies are in the stores when it arrives.
