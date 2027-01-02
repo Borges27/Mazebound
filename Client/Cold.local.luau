@@ -117,12 +117,12 @@ RunService.PreSimulation:Connect(function(dt)
 		end
 		local level = Cold.level(player)
 		if night and now >= body.nextBreath then
-			body.nextBreath = now + BREATH / (1 + level * 0.3) * (0.85 + math.random() * 0.3)
+			body.nextBreath = now + BREATH / (1 + level * 0.3 + 2 * (1 - ((player:GetAttribute("Stamina") or 1) :: number))) * (0.85 + math.random() * 0.3)
 			if player:GetAttribute("Shelter") ~= "Fire" and not player:GetAttribute("Underground") then
 				body.breath:Emit(7)
 			end
 		end
-		local hugging = level >= 2 and humanoid.MoveDirection.Magnitude < 0.1 and humanoid.FloorMaterial ~= Enum.Material.Air and not busy(player, body)
+		local hugging = level >= 2 and not player:GetAttribute("Winded") and humanoid.MoveDirection.Magnitude < 0.1 and humanoid.FloorMaterial ~= Enum.Material.Air and not busy(player, body)
 		body.hug += ((if hugging then 1 else 0) - body.hug) * math.min(1, dt * 4)
 		if body.hug > 0.01 then
 			for name, turn in HUG do

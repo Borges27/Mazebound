@@ -261,7 +261,7 @@ local function empty(frame: Instance)
 end
 
 local STATES = {
-	Hungry = "Hungry: your wounds no longer heal. ",
+	Hungry = "Hungry: you tire fast, and your wounds no longer heal. ",
 	Weak = "Weak: another dawn without food will kill you. ",
 } :: { [string]: string }
 local function writeFood()
@@ -277,7 +277,7 @@ local function writeFood()
 end
 
 local CHILLED = {
-	"Cold. A roof helps, the fire helps more.",
+	"Cold: you tire faster. A roof helps, the fire helps more.",
 	"Very cold: you are slow, and wounds no longer heal.",
 	"Freezing: the cold is killing you.",
 }
@@ -615,7 +615,7 @@ player:GetAttributeChangedSignal("Hunger"):Connect(function()
 	if player:GetAttribute("Ate") then
 		return -- better than before
 	elseif state == "Hungry" then
-		announce("You are hungry", "Your wounds no longer heal. Eat today.")
+		announce("You are hungry", "You tire fast, and your wounds no longer heal. Eat today.")
 	elseif state == "Weak" then
 		announce("You are weak with hunger", "Another dawn without food will kill you.")
 	elseif state == "Starved" then

@@ -33,7 +33,8 @@ local function onCharacter(character: Model)
 	for _, clip in clips:GetChildren() do
 		local track = animator:LoadAnimation(clip :: Animation)
 		track.Looped = true
-		track.Priority = Enum.AnimationPriority.Action -- over the default movement, under a Griever's grip
+		-- over the default movement, under a Griever's grip; the hand stays on the sting in a sprint too
+		track.Priority = if clip.Name == ARM then Enum.AnimationPriority.Action2 else Enum.AnimationPriority.Action
 		tracks[clip.Name] = track
 	end
 

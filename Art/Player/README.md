@@ -65,6 +65,15 @@ The jump and the fall go in Avatar Settings, like the walk. Roblox has no landin
 the two landings from the `Animation` objects in `ReplicatedStorage.LandingAnimations`. When the player keeps running,
 the landing is only a short dip. The poses are in `src/_air.py`; rebuild them like the others.
 
+## Sprint
+
+| Animation | Length | Ground speed at normal playback | Asset id |
+|---|---:|---:|---|
+| `Player_Sprint` | 4 s (6 strides) | 18 studs/s | 73949451147517 |
+
+`Client/Sprint.local.luau` plays it over the run from `ReplicatedStorage.LandingAnimations`, faster as the player does. It uses
+the gait solver of the run. The pose of somebody out of breath is in that script (`FOLD`), on top of `Player_Idle`.
+
 ## Waking in the Box
 
 | Animation | When | Length | Asset id |

@@ -11,6 +11,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local Cold = require(ReplicatedStorage.Shared.Cold)
 local Hunger = require(ReplicatedStorage.Shared.Hunger)
+local Stamina = require(ReplicatedStorage.Shared.Stamina)
 
 export type Condition = "Healthy" | "Injured" | "Infected" | "Dead"
 
@@ -34,7 +35,7 @@ end
 
 -- how fast the player walks, and whether wounds heal by themselves, from everything that weighs on them
 function PlayerCondition.pace(player: Player)
-	local speed = Hunger.move(player) * Cold.move(player)
+	local speed = Hunger.move(player) * Cold.move(player) * (if player:GetAttribute("Sprinting") then Stamina.FASTER else 1)
 	if player:GetAttribute("Condition") == "Injured" then
 		speed *= INJURED_SPEED
 	end

@@ -294,6 +294,24 @@ Potential gameplay mechanics:
 
 Runners are particularly important during the main story progression.
 
+#### Sprinting
+
+All numbers are initial values. They are in `Shared/Stamina.luau`, and `Server/Sprint.server.luau` decides who sprints.
+
+- Hold Shift, press the left stick, or tap the Run button on a phone.
+- A full sprint lasts 14 seconds, about 335 studs. It all comes back in 14 seconds standing still, or 22 walking.
+- Whoever runs out is winded, and cannot sprint again until about a third is back.
+- Nobody sprints with something in their hands, nor from the Symptoms stage of an infection on. An injured player sprints, but slower.
+- Hunger and cold tire faster and make the recovery slower by the same amount. Together they multiply:
+
+| State | Tires faster by |
+|---|---:|
+| Hungry / Weak | 1.3 / 1.6 times |
+| Cold / Very Cold / Freezing | 1.2 / 1.4 / 1.7 times |
+
+- A Griever runs at 28 studs per second, so a sprint buys time but never outruns it in a straight line.
+- Tired players pant, and others near them can hear it. Winded ones fold over with their hands on their thighs.
+
 ### 4.2 Builder
 
 Builders maintain and expand the Glade's infrastructure.
@@ -931,7 +949,7 @@ The following points still need to be discussed and finalized.
 - [ ] Tested number of clues per day, and how many are needed to locate the Alpha.
 - [ ] Whether a persistent world, kept between sessions, is worth adding later. The game is built around separate sessions for now.
 - [ ] Tested values for the Alpha fight: how long snares hold, how long the cranks take and how dangerous its attacks are.
-- [ ] Sprint speed and how long stamina lasts.
+- [ ] Tested values for sprint speed and stamina.
 - [ ] Revival Kit mechanics and success probability.
 - [ ] Whether the body can be recovered in every death scenario.
 - [ ] Final escape mechanics and possible failure conditions.
@@ -1102,7 +1120,9 @@ All numbers are initial values. `Shared/Cold.luau` has the states and `Server/Wa
 - A hot meal at the table takes away one state. A ration does not.
 - Each night after the Box stops, the cold grows by half of what a normal night has. From the second one on, nobody survives a whole night in the open.
 
-Still missing: shelters and clothing, beds, and the energy that Cold should use up faster.
+Cold also tires Runners faster (section 4.1).
+
+Still missing: shelters and clothing, and beds.
 
 ---
 
@@ -1278,4 +1298,6 @@ A community that never finds the exit falls at around the 10th to 12th day, a li
 - A ration that was not eaten keeps for the next day, but nobody eats twice in one day. It is lost if the player dies.
 - Who starves is dead like any other: while the Box still comes, they are back with the one of the following morning.
 
-Still missing: tiring faster (there is no stamina yet) and the Leader's choice of who eats first.
+Hunger also tires Runners faster (section 4.1).
+
+Still missing: the Leader's choice of who eats first.
