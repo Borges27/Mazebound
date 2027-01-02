@@ -12,6 +12,7 @@ export type Item = {
 	grip: number?, -- how far each hand is from the middle
 	uses: number?,
 	out: number?, -- how far beyond the fist a tool is held
+	roll: number?, -- about its length, for what has an upper side
 	tip: Vector3?, -- where it meets the work, from the hand
 }
 
@@ -35,7 +36,7 @@ local ITEMS: { [string]: Item } = {
 	Pestle = { tip = v3(0, 0, -0.75) },
 	-- the hand is a block a stud deep: small things are larger than life and held further out, or it hides them
 	Charcoal = { scale = v3(1.5, 1.5, 1.5), out = 0.25, tip = v3(0, 0, -1) },
-	Spoon = { scale = v3(1.3, 1.3, 1.3), out = 0.3, tip = v3(0, 0, -1.1) },
+	Spoon = { scale = v3(1.3, 1.3, 1.3), out = 0.3, roll = math.pi, tip = v3(0, 0, -1.1) },
 	Bandage = { scale = v3(1.3, 1.3, 1.3), out = 0.45, tip = v3(0, 0, -0.9) },
 	-- in the stores and on the tables
 	Bowl = {},
@@ -61,7 +62,7 @@ function Props.build(name: string): Model
 	local scale = item.scale or Vector3.one
 	mesh.Size *= scale
 	mesh.PivotOffset = mesh.PivotOffset.Rotation + mesh.PivotOffset.Position * scale
-	mesh:PivotTo(core.CFrame * CFrame.new(0, 0, -(item.out or 0)))
+	mesh:PivotTo(core.CFrame * CFrame.new(0, 0, -(item.out or 0)) * CFrame.Angles(0, 0, item.roll or 0))
 	for _, part in { core, mesh } :: { BasePart } do
 		part.Anchored = false
 		part.CanCollide = false

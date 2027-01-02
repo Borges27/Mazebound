@@ -1257,4 +1257,10 @@ A community that never finds the exit falls at around the 10th to 12th day, a li
 
 ### 20.5 What the Game Does Today
 
-`Server/GladeWork.server.luau` already has the whole chain, from the Gardens to the table. There is no hunger yet: meals only heal, and only players who are hurt can eat.
+`Server/GladeWork.server.luau` has the whole chain, from the Gardens to the table. `Server/Meals.luau` keeps who ate and counts the dawns, and `Shared/Hunger.luau` has the numbers: a weak player walks at 80% and works at 70% of the normal speed.
+
+- Each player can eat at a Kitchen table or, when they do the work of a Runner, take the meal as a ration. Either one is the meal of that day.
+- A ration that was not eaten keeps for the next day, but nobody eats twice in one day. It is lost if the player dies.
+- Who starves is dead like any other: while the Box still comes, they are back with the one of the following morning.
+
+Still missing: tiring faster (there is no stamina yet), the Leader's choice of who eats first, the firewood for the night and the frost.

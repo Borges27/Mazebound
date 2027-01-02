@@ -9,6 +9,7 @@ local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Hunger = require(Shared:WaitForChild("Hunger"))
 local Paper = require(Shared:WaitForChild("Paper"))
 local Professions = require(Shared:WaitForChild("Professions"))
 
@@ -124,6 +125,16 @@ local function consider(profession: string, job: Professions.Task, from: Vector3
 	return nil
 end
 
+-- a meal is waiting, and there is a reason not to leave it for later
+local function mealtime(from: Vector3): Goal?
+	local late = workspace:GetAttribute("MazePhase") ~= "Open"
+	if not late and Hunger.level(player) == 0 then
+		return nil
+	end
+	local prompt = find("Eat", from)
+	return if prompt then { profession = player:GetAttribute("Profession") :: string, job = Professions.EAT, step = 1, text = "", target = prompt } else nil
+end
+
 local current: Goal? = nil
 
 local function choose(): Goal?
@@ -133,8 +144,12 @@ local function choose(): Goal?
 		return nil
 	end
 	local from = character:GetPivot().Position
+	local meal = mealtime(from)
+	if meal then
+		return meal
+	end
 	-- the task already begun comes first, unless it was only a favour and there is own work again
-	if current and not current.blocked and duty(current.profession) and (current.profession == own or player:GetAttribute("Carrying")) then
+	if current and current.job ~= Professions.EAT and not current.blocked and duty(current.profession) and (current.profession == own or player:GetAttribute("Carrying")) then
 		local same = consider(current.profession, current.job, from)
 		if same then
 			return same
@@ -209,6 +224,7 @@ others.AutomaticSize = Enum.AutomaticSize.Y
 others.LayoutOrder = 5
 others.Parent = board
 Paper.list(others, 3)
+local food = ordered(Paper.text(board, 13, Paper.FADED), 6)
 
 local function empty(frame: Instance)
 	for _, child in frame:GetChildren() do
@@ -218,6 +234,22 @@ local function empty(frame: Instance)
 	end
 end
 
+local STATES = {
+	Hungry = "Hungry: your wounds no longer heal. ",
+	Weak = "Weak: another dawn without food will kill you. ",
+} :: { [string]: string }
+local function writeFood()
+	local condition = player:GetAttribute("Condition")
+	food.Visible = condition ~= nil and condition ~= "Dead"
+	local state = STATES[(player:GetAttribute("Hunger") or "") :: string] or ""
+	local ate = player:GetAttribute("Ate")
+	food.Text = state
+		.. if ate then "You ate today" elseif player:GetAttribute("Ration") then "You have a ration to eat" else "You have not eaten today"
+	food.TextColor3 = if ate and state == "" then Paper.DONE
+		elseif state ~= "" or workspace:GetAttribute("MazePhase") ~= "Open" then Paper.MARK
+		else Paper.FADED
+end
+
 local shownStep = ""
 local function write()
 	local own = player:GetAttribute("Profession") :: string?
@@ -225,6 +257,7 @@ local function write()
 	if not own then
 		return
 	end
+	writeFood()
 	local goal = current
 	empty(steps)
 	empty(others)
@@ -540,6 +573,28 @@ player:GetAttributeChangedSignal("Profession"):Connect(function()
 	end
 end)
 
+player:GetAttributeChangedSignal("Hunger"):Connect(function()
+	local state = player:GetAttribute("Hunger")
+	if player:GetAttribute("Ate") then
+		return -- better than before
+	elseif state == "Hungry" then
+		announce("You are hungry", "Your wounds no longer heal. Eat today.")
+	elseif state == "Weak" then
+		announce("You are weak with hunger", "Another dawn without food will kill you.")
+	elseif state == "Starved" then
+		announce("You starved", "Three dawns without a meal.")
+	end
+end)
+local function remindToEat()
+	local condition = player:GetAttribute("Condition")
+	if condition == nil or condition == "Dead" or player:GetAttribute("Ate") then
+		return
+	end
+	announce("You have not eaten today", if player:GetAttribute("Ration") then "You still have your ration."
+		elseif ((work:GetAttribute("Stock_Meals") or 0) :: number) > 0 then "There is stew on the Kitchen tables."
+		else "The tables are empty. The Cooks need ingredients and firewood.")
+end
+
 -- what everybody hears of the maze
 local boxCame = true
 local function onPhase()
@@ -560,8 +615,10 @@ local function onPhase()
 		announce("The south gate opens", if first then "Runners, the maze is yours until sunset." else "The maze moved in the night. Old maps may be wrong.")
 	elseif phase == "Warning" then
 		announce("The maze is closing", "Runners, back to the Glade before the gate shuts.")
+		remindToEat()
 	elseif phase == "Nightfall" then
 		announce("Night is falling", "Everybody back to the Glade. This time the gate stays open.")
+		remindToEat()
 	elseif phase == "Invasion" then
 		announce("The other gates are opening", "Stay together until dawn.")
 	elseif phase == "Escape" then

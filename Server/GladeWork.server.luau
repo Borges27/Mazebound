@@ -6,8 +6,10 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Hunger = require(ReplicatedStorage.Shared.Hunger)
 local Carrying = require(script.Parent.Carrying)
 local Maze = require(script.Parent.Maze)
+local Meals = require(script.Parent.Meals)
 local PlayerCondition = require(script.Parent.PlayerCondition)
 local Roster = require(script.Parent.Roster)
 
@@ -19,7 +21,6 @@ local BOARDS = 5 -- to close a gate
 local BREAK_EVERY = 75
 local MAX_BROKEN = 3
 local HERB_BUSHES, HERB_SPACING = 14, 28
-local MEAL_HEALS = 35
 local ACROSS = 3 -- cells of the maze on each side of a square of the map
 local SECTION = Maze.CELL * ACROSS -- studs
 local SECTIONS = (Maze.CELLS / ACROSS - 1) / 2 -- on each side of the middle one
@@ -143,6 +144,9 @@ local function offer(parent: Instance, job: Job): ProximityPrompt
 	end)
 	prompt.Triggered:Connect(function(player)
 		local speed = if job.profession then Roster.duty(player, job.profession) else 1
+		if speed and job.profession then
+			speed *= Hunger.work(player)
+		end
 		local character = player.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		local place = prompt.Parent
@@ -293,6 +297,12 @@ local function pickable(bush: BasePart, job: Job)
 	offer(bush, job)
 end
 
+local function mayEat(what: string): (Player?) -> boolean
+	return function(player)
+		return not player or Hunger.may(player, what)
+	end
+end
+
 local function kitchen()
 	for _, sacks in parts("Kitchen", "Sacks") do
 		local place = along(sacks)
@@ -329,17 +339,17 @@ local function kitchen()
 		})
 		offer(place, {
 			action = "Eat", work = "Eat", object = "Stew", hold = 2.5, uses = { Meals = 1 },
-			ready = function(player)
-				local humanoid = player and player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-				return not humanoid or humanoid.Health < humanoid.MaxHealth
-			end,
-			done = function(player)
-				local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-				if humanoid then
-					humanoid.Health = math.min(humanoid.MaxHealth, humanoid.Health + MEAL_HEALS)
-				end
-			end,
+			counts = "Eat", ready = mayEat("Eat"), done = Meals.eat,
+		}):SetAttribute("Meal", "Eat")
+		local ration = offer(place, {
+			profession = "Runner", action = "Take a ration", work = "Place", object = "For the maze", hold = 1, uses = { Meals = 1 },
+			ready = mayEat("Take"), done = Meals.takeRation,
 		})
+		ration:SetAttribute("Meal", "Take")
+		-- its own key, beside the one that eats here
+		ration.KeyboardKeyCode = Enum.KeyCode.F
+		ration.GamepadKeyCode = Enum.KeyCode.ButtonY
+		ration.UIOffset = Vector2.new(0, -62)
 	end
 end
 
@@ -578,6 +588,25 @@ local function patient(player: Player, character: Model)
 			end
 		end,
 	})
+end
+
+-- what a player took from the table, to eat anywhere
+local function pocket(player: Player, character: Model)
+	local root = character:WaitForChild("HumanoidRootPart", 10) :: BasePart?
+	if not root then
+		return
+	end
+	local prompt = offer(spot(root, root.CFrame * Vector3.new(0, 1, -3)), { -- in front, or it is not seen in first person
+		action = "Eat your ration", work = "Eat", object = "Wherever you are", hold = 2.5, counts = "Eat",
+		ready = function(eater)
+			return not eater or (eater == player and Hunger.may(player, "EatRation"))
+		end,
+		done = Meals.eatRation,
+	})
+	prompt:SetAttribute("Meal", "EatRation")
+	prompt:SetAttribute("Own", true)
+	prompt.KeyboardKeyCode = Enum.KeyCode.R
+	prompt.GamepadKeyCode = Enum.KeyCode.DPadUp
 end
 
 ---------------------------------------------------------------- Runner
@@ -826,6 +855,7 @@ end)
 local function onPlayer(player: Player)
 	local function onCharacter(character: Model)
 		task.spawn(patient, player, character)
+		task.spawn(pocket, player, character)
 		local humanoid = character:WaitForChild("Humanoid", 10)
 		if humanoid and humanoid:IsA("Humanoid") then
 			humanoid.Died:Once(function()

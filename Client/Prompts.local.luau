@@ -8,7 +8,9 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
-local Paper = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Paper"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Hunger = require(Shared:WaitForChild("Hunger"))
+local Paper = require(Shared:WaitForChild("Paper"))
 
 local TAG = "WorkPrompt"
 local ALONG = "WorkAlong"
@@ -27,15 +29,17 @@ local function show(prompt: ProximityPrompt)
 	local speed = if profession then player:GetAttribute("Duty_" .. profession) :: number? else 1
 	local own = player.Character ~= nil and prompt:IsDescendantOf(player.Character)
 	local sketches = not prompt:GetAttribute("NeedsSketches") or ((player:GetAttribute("Sketches") or 0) :: number) > 0
+	local meal = prompt:GetAttribute("Meal") :: string?
 	local usable = speed ~= nil
-		and not own
+		and own == (prompt:GetAttribute("Own") == true)
+		and (not meal or Hunger.may(player, meal))
 		and sketches
 		and prompt:GetAttribute("Ready") == true
 		and prompt:GetAttribute("Carrying") == (player:GetAttribute("Carrying") or "")
 	prompt:SetAttribute("Usable", usable) -- for Client/Guide
 	prompt.Enabled = usable and (busy == nil or busy == prompt)
 	if speed then
-		prompt.HoldDuration = (prompt:GetAttribute("Hold") :: number) / speed
+		prompt.HoldDuration = (prompt:GetAttribute("Hold") :: number) / (if profession then speed * Hunger.work(player) else speed)
 	end
 end
 
@@ -60,7 +64,7 @@ local PUNCH = TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Ou
 
 local function keyName(prompt: ProximityPrompt, input: Enum.ProximityPromptInputType): string
 	if input == Enum.ProximityPromptInputType.Gamepad then
-		return if prompt.GamepadKeyCode == Enum.KeyCode.ButtonY then "Y" else "X"
+		return if prompt.GamepadKeyCode == Enum.KeyCode.ButtonY then "Y" elseif prompt.GamepadKeyCode == Enum.KeyCode.DPadUp then "Up" else "X"
 	elseif input == Enum.ProximityPromptInputType.Touch then
 		return "Hold"
 	end
@@ -138,6 +142,10 @@ local function draw(prompt: ProximityPrompt, input: Enum.ProximityPromptInputTyp
 		local camera = workspace.CurrentCamera
 		local place = prompt.Parent
 		if not camera or not place then
+			return
+		end
+		if prompt:GetAttribute("Own") then -- of the player, not of a place: above the button that puts things down
+			card.Position = UDim2.new(0.5, 0, 1, -82)
 			return
 		end
 		local at = if place:IsA("Attachment") then place.WorldPosition else (place :: BasePart).Position
@@ -268,7 +276,7 @@ CollectionService:GetInstanceAddedSignal(TAG):Connect(onPrompt)
 for _, prompt in CollectionService:GetTagged(TAG) do
 	onPrompt(prompt)
 end
-for _, attribute in { "Carrying", "Profession", "Sketches", "Duty_Runner", "Duty_Medic", "Duty_Builder", "Duty_Farmer", "Duty_Cook", "Duty_Maintainer" } do
+for _, attribute in { "Carrying", "Profession", "Sketches", "Hunger", "Served", "Ate", "Ration", "Duty_Runner", "Duty_Medic", "Duty_Builder", "Duty_Farmer", "Duty_Cook", "Duty_Maintainer" } do
 	player:GetAttributeChangedSignal(attribute):Connect(update)
 end
 player.CharacterAdded:Connect(update)

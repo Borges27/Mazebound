@@ -15,6 +15,7 @@ local Daylight = require(ReplicatedStorage.Shared.Daylight)
 local Box = require(script.Parent.Box)
 local Gates = require(script.Parent.Gates)
 local Maze = require(script.Parent.Maze)
+local Meals = require(script.Parent.Meals)
 local PlayerCondition = require(script.Parent.PlayerCondition)
 local Roster = require(script.Parent.Roster)
 local Spectators = require(script.Parent.Spectators)
@@ -88,6 +89,7 @@ local function live(day: number): boolean
 	Maze.shift()
 	task.wait(seconds(NIGHT - SHIFT_AFTER))
 	PlayerCondition.dawn()
+	Meals.dawn()
 	return true
 end
 
@@ -101,6 +103,7 @@ local function lastNight()
 	Maze.shift()
 	pass(DARK, 24 + FIRST_LIGHT, INVASION)
 	PlayerCondition.dawn()
+	Meals.dawn()
 	phase("Escape")
 	Gates.open("ExitDoor")
 	pass(FIRST_LIGHT, LATE_MORNING, ESCAPE)

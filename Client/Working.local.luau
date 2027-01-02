@@ -86,6 +86,7 @@ local function fasten(model: Model, part: BasePart, offset: CFrame): Weld
 end
 
 local HOLD = CFrame.new(0, -0.35, -1.45) -- as in Server/Carrying
+local LEVEL = CFrame.new(0.08, -0.06, -0.5) * CFrame.Angles(0, 0, math.rad(-127)) -- upright in a left hand that is held up, as in Work_Eat
 -- how what is held moves, from how far through the gesture it is (0 to 1 and back to 0)
 local TILTS: { [string]: (number) -> CFrame } = {
 	Place = function(u)
@@ -142,7 +143,7 @@ local function perform(character: Model, humanoid: Humanoid, track: AnimationTra
 		tip = Props.ITEMS[work.tool].tip
 	end
 	if work.left then
-		fasten(show(work.left), left, CFrame.new(0, 0.2, -0.35))
+		fasten(show(work.left), left, LEVEL)
 	end
 	if work.piece then
 		local piece = show(work.piece)
@@ -278,6 +279,9 @@ local stop: (() -> ())? = nil
 
 -- in front of the work, at arm's length from it, facing it
 local function stance(prompt: ProximityPrompt, work: Works.Work, root: BasePart): CFrame?
+	if prompt:GetAttribute("Own") then
+		return nil -- what is in the pocket is not anywhere to stand at
+	end
 	local place = prompt.Parent
 	local part = if place and place:IsA("Attachment") then place.Parent else place
 	if not part or not part:IsA("BasePart") then

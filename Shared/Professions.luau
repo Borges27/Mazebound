@@ -6,6 +6,7 @@ export type Task = {
 	id: string, -- attribute of ReplicatedStorage.Work that counts it
 	text: string,
 	target: number, -- for a full lobby
+	eaters: number?, -- one for every so many living players instead
 	stock: { string }?, -- what the task depends on, shown next to it
 	steps: { { action: string, text: string } }, -- the prompts to go through, in order
 	blocked: string, -- why there is nothing to do for it now
@@ -91,7 +92,7 @@ Professions.TASKS = {
 	},
 	Cook = {
 		{
-			id = "Cook", text = "Cook for the Glade", target = 4, stock = { "Ingredients", "Firewood" },
+			id = "Cook", text = "Cook for the Glade", target = 5, eaters = 4, stock = { "Ingredients", "Firewood" },
 			steps = { { action = "Cook stew", text = "Cook stew on the Kitchen fire" }, { action = "Serve the stew", text = "Serve it at a table" } },
 			blocked = "Stew takes 2 ingredients and firewood.",
 		},
@@ -115,8 +116,18 @@ Professions.TASKS = {
 	},
 } :: { [string]: { Task } }
 
+-- everybody's, once a day
+Professions.EAT = {
+	id = "Eat", text = "Eat today's meal", target = 20, eaters = 1, stock = { "Meals" },
+	steps = { { action = "Eat", text = "Eat at a Kitchen table" } },
+	blocked = "",
+} :: Task
+
 -- fewer players, less work
 function Professions.target(work: Task, players: number): number
+	if work.eaters then
+		return math.max(1, math.ceil(players / work.eaters))
+	end
 	local share = if players >= 15 then 1 elseif players >= 10 then 0.75 else 0.5
 	return math.ceil(work.target * share)
 end

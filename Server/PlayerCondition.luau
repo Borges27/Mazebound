@@ -6,7 +6,10 @@
 --   Lost           - true when the infection took them: they never come back
 --   Escaped        - true once they are out of the maze (Server/Session)
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+
+local Hunger = require(ReplicatedStorage.Shared.Hunger)
 
 export type Condition = "Healthy" | "Injured" | "Infected" | "Dead"
 
@@ -28,10 +31,16 @@ local function humanoidOf(player: Player): Humanoid?
 	return character and character:FindFirstChildOfClass("Humanoid")
 end
 
-local function set(player: Player, condition: Condition, speed: number)
-	player:SetAttribute("Condition", condition)
-	if condition ~= "Infected" then
-		player:SetAttribute("InfectionStage", nil)
+-- how fast the player walks, from everything that slows them
+function PlayerCondition.pace(player: Player)
+	local speed = Hunger.move(player)
+	if player:GetAttribute("Condition") == "Injured" then
+		speed *= INJURED_SPEED
+	end
+	for _, stage in STAGES do
+		if player:GetAttribute("InfectionStage") == stage.name then
+			speed *= stage.speed
+		end
 	end
 	local humanoid = humanoidOf(player)
 	if humanoid then
@@ -39,9 +48,17 @@ local function set(player: Player, condition: Condition, speed: number)
 	end
 end
 
+local function set(player: Player, condition: Condition)
+	player:SetAttribute("Condition", condition)
+	if condition ~= "Infected" then
+		player:SetAttribute("InfectionStage", nil)
+	end
+	PlayerCondition.pace(player)
+end
+
 local function infect(player: Player, stage: number)
 	player:SetAttribute("InfectionStage", STAGES[stage].name)
-	set(player, "Infected", STAGES[stage].speed)
+	set(player, "Infected")
 end
 
 function PlayerCondition.get(player: Player): Condition
@@ -69,7 +86,7 @@ function PlayerCondition.injure(player: Player, damage: number)
 	end
 	humanoid.Health -= damage
 	if humanoid.Health > 0 and PlayerCondition.get(player) ~= "Infected" then
-		set(player, "Injured", INJURED_SPEED)
+		set(player, "Injured")
 	end
 end
 
@@ -112,7 +129,7 @@ function PlayerCondition.recover(player: Player)
 	if PlayerCondition.get(player) == "Dead" then
 		return
 	end
-	set(player, "Healthy", 1)
+	set(player, "Healthy")
 end
 
 function PlayerCondition.kill(player: Player)
@@ -127,15 +144,15 @@ local function onCharacter(player: Player, character: Model)
 	if not humanoid or not humanoid:IsA("Humanoid") or player.Character ~= character then
 		return
 	end
-	set(player, "Healthy", 1)
+	set(player, "Healthy")
 	humanoid.Died:Once(function()
 		if player.Character == character then
-			set(player, "Dead", 1)
+			set(player, "Dead")
 		end
 	end)
 	humanoid.HealthChanged:Connect(function(health)
 		if health >= humanoid.MaxHealth and PlayerCondition.get(player) == "Injured" then
-			set(player, "Healthy", 1)
+			set(player, "Healthy")
 		end
 	end)
 end
