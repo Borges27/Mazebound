@@ -830,6 +830,7 @@ It happens during The Days. Each step depends on what players do, never on the d
 - Players are not told what it is. It has an unusual shape and a number engraved on it: 7, the sector of the exit.
 - The same numbers are painted on the walls of each sector and written on the map in the Map Room (section 19.5), so players work out by themselves where to look. The lock of the exit has a socket of the same shape.
 - There is one Alpha, one key and one exit, not one for each sector.
+- It is carried strapped to the back, where everyone can see who has it. The hands stay free and the carrier sprints as usual.
 - If the carrier dies, the device stays with the body. If it is still in the maze when the maze changes, a new clue leads to it.
 
 **6. The decision.** Once the device is in the Map Room, the Leader chooses to use it that day or the next one, so the community can prepare. If the Leader does not decide, Runners can use it without an order from the following morning on.
@@ -954,7 +955,6 @@ The following points still need to be discussed and finalized.
 - [ ] Tested number of clues per day, and how many are needed to locate the Alpha.
 - [ ] Whether a persistent world, kept between sessions, is worth adding later. The game is built around separate sessions for now.
 - [ ] Tested values for the Alpha fight: how long snares hold, how long the cranks take, how dangerous its attacks are and whether one blow makes it too short.
-- [ ] Whether whoever carries the Maze Key can sprint.
 - [ ] Tested values for sprint speed and stamina.
 - [ ] Revival Kit mechanics and success probability.
 - [ ] Whether the body can be recovered in every death scenario.
